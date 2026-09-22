@@ -1,0 +1,117 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║               🎓 CLAUDE CERTIFICATION MCQ QUIZ                              ║
+║                         START HERE                                           ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+Welcome! Follow these 3 simple steps to get started:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 1️⃣ : VERIFY SETUP (Optional but recommended)
+
+  Open this folder in File Manager / Finder / Terminal
+
+  Look for these files:
+    ✅ claude_mcq_quiz.py
+    ✅ run_quiz.py
+    ✅ requirements.txt
+    ✅ .env.example
+    ✅ claude-certification.yaml
+    ✅ README.md
+
+  If all files are present, continue to STEP 2.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 2️⃣ : GET YOUR API KEY
+
+  1. Go to your Portkey dashboard
+  2. Copy your API key
+  3. Keep it safe
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 3️⃣ : RUN THE APP
+
+  ┌─ WINDOWS ─────────────────────────────────────────────────────────────┐
+  │                                                                        │
+  │  1. Find "START_WINDOWS.bat" in this folder                          │
+  │  2. Double-click it                                                   │
+  │  3. A command window opens → let it finish                           │
+  │  4. It will ask you to add your API key to .env                      │
+  │  5. Edit the .env file and paste your API key                       │
+  │  6. Save and close                                                    │
+  │  7. Browser opens automatically → http://localhost:8501             │
+  │                                                                        │
+  └────────────────────────────────────────────────────────────────────────┘
+
+  ┌─ MAC / LINUX ─────────────────────────────────────────────────────────┐
+  │                                                                        │
+  │  1. Open Terminal                                                     │
+  │  2. cd /path/to/Claude\ MCQ\ Quiz                                    │
+  │  3. bash START_MAC_LINUX.sh                                          │
+  │  4. It will ask you to add your API key to .env                      │
+  │  5. Edit the .env file and paste your API key                       │
+  │  6. Save and close                                                    │
+  │  7. The app starts automatically                                      │
+  │  8. Visit: http://localhost:8501                                      │
+  │                                                                        │
+  └────────────────────────────────────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ YOU'RE DONE!
+
+The app opens at: http://localhost:8501
+
+You can now:
+  • Select a learning mode (Started, Intermediate, Advanced, Mock Exam)
+  • Take practice questions
+  • Track your progress
+  • Generate a full 50-question exam
+  • Review answers and explanations
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📚 NEED MORE HELP?
+
+  • SETUP_INSTRUCTIONS.txt     - Detailed setup guide
+  • README.md                  - Complete documentation
+  • FOLDER_STRUCTURE.txt       - What each file does
+  • VERIFY_SETUP.py            - Check if setup is complete
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+❓ QUICK TROUBLESHOOTING:
+
+  "START_WINDOWS.bat won't open"
+    → Right-click → Open with → Command Prompt
+
+  "Python not found"
+    → Install Python from python.org
+    → Add Python to PATH during installation
+
+  "API key error"
+    → Edit .env and check your PORTKEY_API_KEY
+    → Make sure there are no extra spaces
+
+  "Port 8501 in use"
+    → Close other apps using port 8501
+    → Or run: streamlit run claude_mcq_quiz.py --server.port 8502
+
+  "Still having issues?"
+    → Check SETUP_INSTRUCTIONS.txt for detailed steps
+    → Run python VERIFY_SETUP.py to check all files
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🎯 READY? LET'S GO!
+
+  Windows:  Double-click START_WINDOWS.bat
+  Mac/Linux: bash START_MAC_LINUX.sh
+
+Happy learning! 📖
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

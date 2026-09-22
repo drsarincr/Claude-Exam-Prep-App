@@ -1,0 +1,119 @@
+================================================================================
+🎓 CLAUDE CERTIFICATION MCQ QUIZ - SETUP INSTRUCTIONS
+================================================================================
+
+QUICK START (All Platforms):
+
+1. Extract the ZIP file to any folder
+
+2. Get your API Key:
+   - Go to your Portkey dashboard
+   - Copy your API key
+
+3. Setup:
+   Windows:  Double-click "START_WINDOWS.bat"
+   Mac/Linux: Run "bash START_MAC_LINUX.sh" in terminal
+
+4. First Run:
+   - The script will create .env file if it doesn't exist
+   - Edit .env and paste your API key next to PORTKEY_API_KEY
+   - Save and the app will start
+
+5. Visit: http://localhost:8501
+
+================================================================================
+DETAILED SETUP (If scripts don't work):
+================================================================================
+
+WINDOWS:
+  1. Install Python 3.9+ from python.org (check "Add to PATH")
+  2. Open Command Prompt
+  3. cd "path\to\Claude MCQ Quiz"
+  4. python -m venv venv
+  5. venv\Scripts\activate
+  6. pip install -r requirements.txt
+  7. Copy .env.example to .env
+  8. Edit .env with your API key
+  9. python run_quiz.py
+
+MAC/LINUX:
+  1. Install Python 3.9+ (brew install python3 on Mac)
+  2. Open Terminal
+  3. cd "path/to/Claude MCQ Quiz"
+  4. python3 -m venv venv
+  5. source venv/bin/activate
+  6. pip install -r requirements.txt
+  7. cp .env.example .env
+  8. nano .env (edit with your API key)
+  9. python run_quiz.py
+
+================================================================================
+CONFIGURATION:
+================================================================================
+
+Edit .env file with:
+  PORTKEY_API_KEY=your_api_key_here
+  MY_MODEL=claude-haiku-4-5-20251001
+
+Model options:
+  - claude-haiku-4-5-20251001 (fastest, cheapest) ← default
+  - claude-sonnet-5 (balanced)
+  - claude-opus-4-8 (most powerful)
+
+================================================================================
+FOLDER CONTENTS:
+================================================================================
+
+✅ claude_mcq_quiz.py           - Main app
+✅ run_quiz.py                  - Launcher
+✅ requirements.txt             - Python dependencies
+✅ .env.example                 - Configuration template
+✅ claude-certification.yaml     - Exam curriculum
+✅ README.md                    - Full documentation
+✅ START_WINDOWS.bat            - Windows launcher
+✅ START_MAC_LINUX.sh           - Mac/Linux launcher
+
+Auto-created after first run:
+  .env                          - Your API configuration
+  venv/                         - Python dependencies (Windows launcher)
+  quiz_responses.db            - User data & history
+
+================================================================================
+TROUBLESHOOTING:
+================================================================================
+
+"Python not found":
+  → Install Python from python.org
+  → Make sure "Add Python to PATH" is checked
+  → Restart Command Prompt/Terminal
+
+".env file not found":
+  → The script creates it automatically
+  → If manual: copy .env.example to .env
+  → Edit with your API key
+
+"API key error":
+  → Check .env has correct PORTKEY_API_KEY value
+  → Make sure there are no extra spaces or quotes
+  → Save the file
+
+"Port 8501 already in use":
+  → Change port in command: streamlit run claude_mcq_quiz.py --server.port 8502
+
+"ModuleNotFoundError":
+  → Run: pip install -r requirements.txt
+  → Or: pip install streamlit anthropic python-dotenv pyyaml
+
+================================================================================
+IMPORTANT NOTES:
+================================================================================
+
+✅ FULLY PORTABLE - ZIP and email anywhere, it works!
+✅ Self-contained database (SQLite)
+✅ No external servers needed except Claude API
+✅ Works offline except for question generation
+✅ All relative paths (no C:\ hard-coded paths)
+
+For detailed help, see README.md
+
+================================================================================

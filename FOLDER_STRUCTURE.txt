@@ -1,0 +1,167 @@
+================================================================================
+CLAUDE MCQ QUIZ - COMPLETE FOLDER STRUCTURE
+================================================================================
+
+After extraction, your folder should look like this:
+
+Claude MCQ Quiz/
+│
+├─ 📄 MAIN APPLICATION
+│  ├─ claude_mcq_quiz.py              [82 KB] Main Streamlit app
+│  ├─ run_quiz.py                     [3 KB] Launcher script
+│  └─ requirements.txt                [71 B] Python dependencies
+│
+├─ 📄 CONFIGURATION
+│  ├─ .env.example                    [329 B] API key template (COPY THIS to .env)
+│  └─ claude-certification.yaml       [26 KB] Exam curriculum (DO NOT EDIT)
+│
+├─ 📄 STARTUP SCRIPTS (Pick one based on your OS)
+│  ├─ START_WINDOWS.bat               [1.7 KB] ← Double-click on Windows
+│  └─ START_MAC_LINUX.sh              [1.7 KB] ← Run in Terminal on Mac/Linux
+│
+├─ 📄 DOCUMENTATION
+│  ├─ README.md                       [6 KB] Full documentation
+│  ├─ SETUP_INSTRUCTIONS.txt          [4 KB] Quick setup guide (READ THIS FIRST)
+│  ├─ FOLDER_STRUCTURE.txt            [This file] Directory layout
+│  └─ VERIFY_SETUP.py                 [3 KB] Check if everything is present
+│
+├─ 📁 AUTO-CREATED FOLDERS (appear after first run)
+│  └─ venv/                           Python virtual environment
+│
+├─ 📁 AUTO-CREATED DATA (appears after first run)
+│  ├─ .env                            Your API configuration (DO NOT SHARE)
+│  └─ quiz_responses.db               SQLite database with all user data
+│
+└─ 📄 MISCELLANEOUS
+   ├─ .gitignore                      Git ignore rules (if using version control)
+   ├─ OPTIMIZATIONS.md                Technical optimization notes
+   └─ TOKEN_OPTIMIZATION.md           Token usage documentation
+
+================================================================================
+FILE DESCRIPTIONS:
+================================================================================
+
+CRITICAL FILES (MUST HAVE):
+  claude_mcq_quiz.py           Main application code
+  run_quiz.py                  Automatic launcher
+  requirements.txt             Lists all Python packages needed
+  claude-certification.yaml    Official exam curriculum content
+
+CONFIGURATION (USER-CREATED):
+  .env                         Your API keys (NEVER SHARE THIS!)
+                              Copy .env.example and edit it
+
+LAUNCHERS (Pick your OS):
+  START_WINDOWS.bat            For Windows - double click to run
+  START_MAC_LINUX.sh           For Mac/Linux - run with bash
+
+STARTUP DATA:
+  .env.example                 Template for .env (copy this file)
+  venv/                        Python environment (auto-created)
+  quiz_responses.db            All user quiz data (auto-created)
+
+DOCUMENTATION:
+  README.md                    Complete feature & usage guide
+  SETUP_INSTRUCTIONS.txt       Quick start guide
+  VERIFY_SETUP.py              Check if everything is set up
+
+OPTIONAL:
+  .gitignore                   For GitHub/version control
+  OPTIMIZATIONS.md             Technical notes
+  TOKEN_OPTIMIZATION.md        Token usage info
+
+================================================================================
+SETUP STEPS:
+================================================================================
+
+1. EXTRACT
+   - Extract the ZIP file to any folder
+   - Check that all files above are present
+
+2. VERIFY (Optional but recommended)
+   - Run: python VERIFY_SETUP.py
+   - Confirms all files are present
+
+3. CONFIGURE
+   - Copy .env.example to .env
+   - Edit .env and add your PORTKEY_API_KEY
+
+4. RUN
+   Windows:  Double-click START_WINDOWS.bat
+   Mac/Linux: Run bash START_MAC_LINUX.sh
+
+5. LAUNCH
+   - Automatically opens http://localhost:8501
+   - If not, visit manually: http://localhost:8501
+
+================================================================================
+IMPORTANT NOTES:
+================================================================================
+
+✅ PORTABLE:
+   - ZIP and email this entire folder
+   - Extract on any computer with Python
+   - It just works!
+
+✅ SELF-CONTAINED:
+   - All Python dependencies in requirements.txt
+   - Database is local SQLite (no server needed)
+   - Certification curriculum included
+   - No external configuration needed
+
+✅ RELATIVE PATHS:
+   - All file paths are relative (no C:\Users\... hard-coded)
+   - Works from any folder location
+   - Works across Windows/Mac/Linux
+
+❌ DO NOT SHARE:
+   - .env file (contains your API key!)
+   - quiz_responses.db (contains user data)
+
+✅ SAFE TO SHARE:
+   - Everything else can be safely shared
+   - ZIP the entire folder (minus .env)
+
+================================================================================
+IF SOMETHING IS MISSING:
+================================================================================
+
+If you see errors about missing files:
+
+1. Check you extracted the ENTIRE ZIP file
+   - Some tools only show first 100 files
+   - Use Windows Explorer / Finder / File Manager
+
+2. Verify these 6 files exist at minimum:
+   - claude_mcq_quiz.py
+   - run_quiz.py
+   - requirements.txt
+   - .env.example
+   - claude-certification.yaml
+   - README.md
+
+3. Run: python VERIFY_SETUP.py
+   - Shows which files are missing
+   - Clear error messages
+
+4. Re-download the ZIP if files are corrupted
+   - Try extracting to a different location
+   - Check your ZIP tool is up-to-date
+
+================================================================================
+AFTER FIRST RUN:
+================================================================================
+
+New files that appear automatically:
+
+  venv/                       - Python dependencies (safe to delete)
+  .env                        - Your configuration (KEEP THIS!)
+  quiz_responses.db           - Your quiz history (KEEP THIS!)
+
+You can safely delete venv/ and reinstall it later.
+
+BACKUP YOUR DATA:
+  Copy quiz_responses.db to a safe location
+  This contains all your progress and quiz history
+
+================================================================================

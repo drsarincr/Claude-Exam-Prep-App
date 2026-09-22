@@ -1,0 +1,1322 @@
+[
+  {
+    "number": 1, "domain": "D1", "topic": "Agentic loop",
+    "complexity": "Direct Recall", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A customer-support agent runs the Claude Messages API in a loop, calling lookup_order and process_refund across a 7,000-ticket daily workload. It stops only when response.content[0].type equals 'text', yet it ends sessions without executing an available tool_use block.",
+    "question": "Which response field should the loop read to deterministically decide whether to continue executing tools?",
+    "options": [
+      "The stop_reason field, continuing when it equals 'tool_use' and ending on 'end_turn'.",
+      "The length of the content array, ending whenever only one text block is returned.",
+      "The usage.output_tokens count, treating a zero value as a guaranteed final answer.",
+      "The first content block's type, ending whenever that block type is 'text'."
+    ],
+    "correct": "A",
+    "why_correct": "stop_reason is the documented termination signal: 'end_turn' means the response is complete, while 'tool_use' means a tool must be executed and its result appended before the next turn. A single response can contain text and tool_use blocks simultaneously, so block-type inspection is unreliable.",
+    "why_others_wrong": {
+      "The length of the content array, ending whenever only one text block is returned.": "Multiple text and tool_use blocks coexist in one response, so counting blocks cannot indicate whether a completion is final.",
+      "The usage.output_tokens count, treating a zero value as a guaranteed final answer.": "Token counts vary with length and model and reveal nothing about a pending tool call.",
+      "The first content block's type, ending whenever that block type is 'text'.": "This recreates the reported bug, since text blocks can appear together with a pending tool_use call."
+    },
+    "tricky": "The trap is assuming text means finished; Claude can return text plus tool_use in the same response, which is exactly why stop_reason is authoritative over content-block shape.",
+    "study_topic": "Domain 1 → Agentic loop (1.1)",
+    "key_concept": "stop_reason field ('tool_use' vs 'end_turn')"
+  },
+  {
+    "number": 2, "domain": "D1", "topic": "Multi-agent orchestration",
+    "complexity": "Multi-step", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A research pipeline chains a coordinator with web-search, document-analysis, and synthesis subagents. The synthesis agent keeps producing borderline-hallucinated claims, and the raw search URLs and excerpts used for each claim are nowhere in the final output.",
+    "question": "What is the most likely root cause of the synthesis agent's unreliable attribution?",
+    "options": [
+      "The synthesis agent inherits only a coarse summary of the coordinator's history and never sees the raw source metadata.",
+      "Files are passed inline, but the coordinator omits source URLs, document names, and page numbers from each subagent's spawn prompt due to critical isolation.",
+      "The web-search tool returns so many rows that the excerpt content does not fit in the synthesis prompt.",
+      "The document-analysis agent is configured with a low temperature that rejects borderline-but-valid excerpts."
+    ],
+    "correct": "B",
+    "why_correct": "Subagents do not inherit the coordinator's history (critical isolation), so every fact they need must be passed explicitly in the spawn prompt. Missing structured metadata such as source URLs, document names, and page numbers is the classic cause of unattributed, hallucinated synthesis output.",
+    "why_others_wrong": {
+      "The synthesis agent inherits only a coarse summary of the coordinator's history and never sees the raw source metadata.": "Subagents inherit nothing; the problem is that required context was omitted from the spawn prompt, not that it was over-summarized.",
+      "The web-search tool returns so many rows that the excerpt content does not fit in the synthesis prompt.": "Capacity limits produce truncated findings, not fabricated claims with no traceable source.",
+      "The document-analysis agent is configured with a low temperature that rejects borderline-but-valid excerpts.": "Temperature affects creativity, not the presence or absence of attribution metadata."
+    },
+    "tricky": "The exam expects you to trace the failure to what the coordinator placed in the spawn prompt, not to blame the downstream synthesis agent's prompt quality.",
+    "study_topic": "Domain 1 → Multi-agent orchestration (1.2)",
+    "key_concept": "Critical isolation and explicit context passing"
+  },
+  {
+    "number": 3, "domain": "D1", "topic": "SDK Hooks",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A customer-service deployment adds PostToolUse hooks to a Claude agent. Calls to lookup_order return Unix timestamps, and downstream reconciliation keeps mis-parsing the epoch integers even though the agent formats them correctly in its replies.",
+    "question": "Which hook is the correct, supported place to normalize these timestamps before the result is consumed?",
+    "options": [
+      "A PreToolUse interception hook that rewrites the tool arguments before execution begins.",
+      "A PostToolUse hook that converts epoch timestamps to ISO 8601 strings immediately after execution.",
+      "An extended system prompt instructing the agent to always reformat timestamps in its answers.",
+      "A retry loop that re-invokes lookup_order until the returned payload already uses ISO 8601."
+    ],
+    "correct": "B",
+    "why_correct": "PostToolUse fires AFTER the tool executes and BEFORE the result is processed by the model, making it the intended place to transform results in flight. Converting Unix epochs to ISO 8601 is the canonical data-normalization use case for this hook.",
+    "why_others_wrong": {
+      "A PreToolUse interception hook that rewrites the tool arguments before execution begins.": "PreToolUse fires before execution, so it can redirect or block a call but cannot alter a result that does not exist yet.",
+      "An extended system prompt instructing the agent to always reformat timestamps in its answers.": "Prompt guidance is probabilistic and does not guarantee the downstream payload is normalized.",
+      "A retry loop that re-invokes lookup_order until the returned payload already uses ISO 8601.": "The source always returns epochs, so retrying can never produce a different format."
+    },
+    "tricky": "The distinction is timing: PostToolUse transforms the in-flight result, while interception prevents the action entirely.",
+    "study_topic": "Domain 1 → SDK Hooks (1.5)",
+    "key_concept": "PostToolUse fires after execution, before the result is processed"
+  },
+  {
+    "number": 4, "domain": "D1", "topic": "Workflow enforcement",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A refund agent exposes get_customer and process_refund. Just under 4% of refunds are issued before the customer record is verified, and the compliance team requires this failure rate to be exactly zero.",
+    "question": "Which approach guarantees process_refund cannot run before get_customer returns a verified result?",
+    "options": [
+      "Reword the system prompt so the model always verifies the customer before every refund.",
+      "Add few-shot examples showing a correctly verified refund flow for the model to imitate.",
+      "Add programmatic preconditions that block process_refund until get_customer returns a verified ID.",
+      "Introduce a routing classifier that sends unverified customers to a separate path."
+    ],
+    "correct": "C",
+    "why_correct": "Programmatic hooks and gates are deterministic, while prompt guidance and few-shot examples are probabilistic and can still fail. Financial and compliance workflows must use the programmatic prerequisite pattern so the refund tool call is blocked until verification returns.",
+    "why_others_wrong": {
+      "Reword the system prompt so the model always verifies the customer before every refund.": "Enforcing via the prompt is a heuristic with a non-zero failure rate, which cannot guarantee zero compliance failures.",
+      "Add few-shot examples showing a correctly verified refund flow for the model to imitate.": "Examples improve consistency but remain probabilistic and can be skipped in novel contexts.",
+      "Introduce a routing classifier that sends unverified customers to a separate path.": "A classifier adds an extra moving part and still does not force verification to happen before the refund."
+    },
+    "tricky": "The exam trap is choosing a prompt, few-shot, or router fix; for financial or security obligations the only defensible answer is a deterministic programmatic gate.",
+    "study_topic": "Domain 1 → Workflow enforcement (1.4)",
+    "key_concept": "Programmatic gates are deterministic; prompts are probabilistic"
+  },
+  {
+    "number": 5, "domain": "D1", "topic": "Subagent invocation",
+    "complexity": "Direct Recall", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A coordinator agent tries to spawn a research subagent and receives a tool-not-found error at runtime, even though the spawn instruction appears correct in the prompt text.",
+    "question": "What is the most common configuration cause of a subagent spawn failure in a hub-and-spoke design?",
+    "options": [
+      "The coordinator's allowedTools list does not include the 'Task' tool needed for spawning.",
+      "The subagent's system prompt is replicated rather than inherited from the coordinator.",
+      "The model is invoked in the same turn as a parallel call to an external service.",
+      "The coordinator response contains both text and tool_use blocks at once."
+    ],
+    "correct": "A",
+    "why_correct": "Spawning subagents requires the coordinator's allowedTools to include 'Task'; if it is omitted, the spawn tool call fails at runtime even though narrative instructions describe the plan correctly. This is a configuration-level failure, not a prompt wording issue.",
+    "why_others_wrong": {
+      "The subagent's system prompt is replicated rather than inherited from the coordinator.": "Subagents deliberately do not inherit history, but that isolation is unrelated to the spawn tool being unavailable.",
+      "The model is invoked in the same turn as a parallel call to an external service.": "Parallel tool calls are a supported pattern and do not produce a tool-not-found error.",
+      "The coordinator response contains both text and tool_use blocks at once.": "Text and tool_use coexisting is expected; it does not make the Task tool disappear."
+    },
+    "tricky": "A missing allowedTools entry is the classic spawn failure: narrative mentions of a task are not the same as granting the tool.",
+    "study_topic": "Domain 1 → Subagent invocation (1.3)",
+    "key_concept": "allowedTools must include 'Task'"
+  },
+  {
+    "number": 6, "domain": "D1", "topic": "Session management",
+    "complexity": "Multi-step", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "A developer runs claude --resume refactor-notes and hands the machine to a teammate after a long debugging session. The teammate immediately repeats questions that were resolved earlier in the transcript.",
+    "question": "What should the developer have provided so the handoff works without re-exploring the whole session?",
+    "options": [
+      "The raw system prompt so the teammate can re-derive the architecture rules on their own.",
+      "A complete list of every Bash command executed during the earlier session.",
+      "A self-contained handoff summary including decisions, file changes, and open questions.",
+      "The full prior transcript concatenated into a brand-new unrelated session."
+    ],
+    "correct": "C",
+    "why_correct": "Handoff summaries must be self-contained because a different human agent has no access to the previous transcript. Even with --resume, the practical handoff artifact is a summary of decisions, changes, and open questions that a fresh operator can act on immediately.",
+    "why_others_wrong": {
+      "The raw system prompt so the teammate can re-derive the architecture rules on their own.": "System prompts hold configuration, not the state of the work, so they cannot answer questions about prior findings.",
+      "A complete list of every Bash command executed during the earlier session.": "Raw command history is noisy and does not convey decisions, context, or unresolved items.",
+      "The full prior transcript concatenated into a brand-new unrelated session.": "Pasted transcripts do not preserve session state and force the reader to dig through everything."
+    },
+    "tricky": "The exam conflates --resume (continuing the same session) with handoff; the teammate needs a self-contained summary because transcripts are not shareable context.",
+    "study_topic": "Domain 1 → Session management (1.7)",
+    "key_concept": "Self-contained handoff summaries"
+  },
+  {
+    "number": 7, "domain": "D1", "topic": "Subagent invocation",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "An orchestration pipeline must analyze 30 documents. Spawning one subagent per document in separate turns takes 20 minutes, and the product team now needs the same work completed in under 6 minutes.",
+    "question": "Which change most effectively reduces wall-clock time while keeping results equivalent?",
+    "options": [
+      "Increase the model temperature so each subagent returns its analysis more quickly.",
+      "Shrink every document to its first page so each subagent call finishes sooner.",
+      "Route all 30 documents through one subagent using a single widened prompt.",
+      "Emit multiple Task tool calls in one coordinator response to spawn subagents in parallel."
+    ],
+    "correct": "D",
+    "why_correct": "Parallel spawning means issuing multiple Task tool calls within a single coordinator response instead of one call per turn. This collapses 30 sequential round trips into roughly one, which is the intended way to scale fan-out analysis.",
+    "why_others_wrong": {
+      "Increase the model temperature so each subagent returns its analysis more quickly.": "Temperature changes randomness, not speed, and higher temperature risks degraded quality.",
+      "Shrink every document to its first page so each subagent call finishes sooner.": "Truncating inputs sacrifices coverage and would not faithfully analyze the document.",
+      "Route all 30 documents through one subagent using a single widened prompt.": "Concentrating every document into one prompt triggers attention dilution and inconsistent depth."
+    },
+    "tricky": "The latency fix is concurrency via parallel Task calls, not prompt tricks, temperature, or cramming more work into one subagent.",
+    "study_topic": "Domain 1 → Subagent invocation (1.3)",
+    "key_concept": "Parallel Task calls in one response"
+  },
+  {
+    "number": 8, "domain": "D1", "topic": "Task decomposition",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A single analysis agent reviews 40 source files in one pass. Depth is inconsistent: some files get line-level finding detail while others receive only a one-sentence comment, and the team needs even coverage.",
+    "question": "Which pattern most directly fixes the inconsistent-depth problem?",
+    "options": [
+      "Run per-file analysis passes, then a separate cross-file integration pass to catch contradictions.",
+      "Lower the model temperature so every file receives an identical scrutiny level.",
+      "Request a fixed word-count budget per file inside a single combined prompt.",
+      "Assign each file its own unique system prompt to force full coverage every time."
+    ],
+    "correct": "A",
+    "why_correct": "Inconsistent depth is attention dilution: too many files in one pass makes the model spread attention unevenly. The fix is per-file passes followed by a separate cross-file integration pass, which preserves local depth and still detects cross-file contradictions.",
+    "why_others_wrong": {
+      "Lower the model temperature so every file receives an identical scrutiny level.": "Temperature affects sampling randomness, not how evenly attention is spread across files.",
+      "Request a fixed word-count budget per file inside a single combined prompt.": "Completing the whole corpus in one pass is exactly what causes dilution; a budget does not fix attention.",
+      "Assign each file its own unique system prompt to force full coverage every time.": "Per-file prompts duplicate effort and do not address the cross-file contradictions that integration passes catch."
+    },
+    "tricky": "The underlying failure is attention dilution from too many inputs at once; the cure is splitting passes, not adjusting temperature or budgets.",
+    "study_topic": "Domain 1 → Task decomposition (1.6)",
+    "key_concept": "Per-file passes plus cross-file integration pass"
+  },
+  {
+    "number": 9, "domain": "D1", "topic": "Session management",
+    "complexity": "Direct Recall", "scenario_name": "Multi-Agent Research System",
+    "scenario": "Two engineers must evaluate two alternative remediation strategies starting from one shared analysis baseline, without one strategy influencing the other's reasoning.",
+    "question": "Which Claude Code facility best supports exploring divergent approaches from a shared baseline?",
+    "options": [
+      "fork_session to branch independent sessions from the common analysis baseline.",
+      "A fresh --resume of the same archived session for each engineer.",
+      "Re-running the identical analysis twice with the same prompt and temperature.",
+      "A single shared session that appends both strategies to one running transcript."
+    ],
+    "correct": "A",
+    "why_correct": "fork_session creates independent branches from a shared baseline, which is exactly the mechanism for exploring divergent approaches simultaneously while preserving the common starting analysis. The branches stay isolated so each strategy is reasoned about without contamination.",
+    "why_others_wrong": {
+      "A fresh --resume of the same archived session for each engineer.": "Resuming continues the same session lineage rather than creating separate independent branches.",
+      "Re-running the identical analysis twice with the same prompt and temperature.": "Re-running reproduces the same context instead of giving each engineer a distinct branch to diverge.",
+      "A single shared session that appends both strategies to one running transcript.": "One transcript lets the two strategies contaminate each other's reasoning, defeating the goal."
+    },
+    "tricky": "The distinction is between resuming a session and forking it; divergent exploration requires fork_session.",
+    "study_topic": "Domain 1 → Session management (1.7)",
+    "key_concept": "fork_session for divergent approaches"
+  },
+  {
+    "number": 10, "domain": "D1", "topic": "Multi-agent orchestration",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A three-agent research system consistently fails to cover one rare document type. The web-search agent returns fine results for the types it searches, and the synthesis agent writes quality reports for documents it actually receives.",
+    "question": "Where should the team look first for the root cause of the coverage gap?",
+    "options": [
+      "The coordinator's decomposition logic that decides which document types get searched.",
+      "The web-search agent's query construction quality and tool timeout settings.",
+      "The synthesis agent's prompt length and output formatting rules.",
+      "The model endpoint serving the synthesis agent during peak hours."
+    ],
+    "correct": "A",
+    "why_correct": "A narrow reuse or coverage failure in a hub-and-spoke system traces back to the coordinator's decomposition logic, not to the downstream agents. Since search and synthesis both work when fed correctly, the defect is in which sub-work the coordinator decides to spawn.",
+    "why_others_wrong": {
+      "The web-search agent's query construction quality and tool timeout settings.": "Search works correctly for every type it is given, so the search agent itself is not the gap.",
+      "The synthesis agent's prompt length and output formatting rules.": "Synthesis output is fine for received documents, so report quality is not the root cause.",
+      "The model endpoint serving the synthesis agent during peak hours.": "Transient endpoint issues would degrade all output, not skip one document type deterministically."
+    },
+    "tricky": "The exam wants you to trace gaps to the orchestrator's decomposition logic instead of blaming whichever downstream agent is under the spotlight.",
+    "study_topic": "Domain 1 → Multi-agent orchestration (1.2)",
+    "key_concept": "Narrow decomposition failure traces to the coordinator"
+  },
+  {
+    "number": 11, "domain": "D1", "topic": "SDK Hooks",
+    "complexity": "Multi-step", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A refund agent must never authorize a refund above $500 without a manager. Despite repeated prompt warnings, the model still calls process_refund with a $900 amount, and one such case produced a compliance finding.",
+    "question": "Which mechanism deterministically enforces the $500 cap even when the model errs?",
+    "options": [
+      "An interception hook that blocks or redirects process_refund when the amount exceeds $500.",
+      "A PostToolUse hook that edits the result block after a large refund has executed.",
+      "A longer system prompt restating the refund threshold in more detail.",
+      "A nightly log aggregator that flags large refunds for manual review the next morning."
+    ],
+    "correct": "A",
+    "why_correct": "Tool-call interception fires BEFORE execution, allowing you to block or redirect based on business rules such as a refund cap. A pending violation must be prevented, which is the interception hook's purpose; PostToolUse runs too late because the refund has already executed.",
+    "why_others_wrong": {
+      "A PostToolUse hook that edits the result block after a large refund has executed.": "PostToolUse runs after execution, so it cannot undo an already-authorized refund.",
+      "A longer system prompt restating the refund threshold in more detail.": "Prompt-based enforcement stays probabilistic and has demonstrably failed in this scenario.",
+      "A nightly log aggregator that flags large refunds for manual review the next morning.": "Detecting violations after the fact is not prevention and leaves the compliance gap open."
+    },
+    "tricky": "The decision hinges on hook timing: interception prevents the action, PostToolUse only transforms an already-completed result.",
+    "study_topic": "Domain 1 → SDK Hooks (1.5)",
+    "key_concept": "Interception fires before execution; PostToolUse after"
+  },
+  {
+    "number": 12, "domain": "D1", "topic": "Agentic loop",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A case-summarization agent applies a hard cap of five loop iterations. Complex multi-ticket cases stop at a shallow summary even though the model still had further tool calls queued for resolution.",
+    "question": "How should an arbitrary iteration cap be used inside an agentic loop?",
+    "options": [
+      "Use it only as a safety backstop after checking stop_reason to identify real termination.",
+      "Raise the cap to twenty iterations so most complex cases resolve in one pass.",
+      "Detect completion by comparing summary length across consecutive turns.",
+      "Remove the cap entirely and let the loop run until the account times out."
+    ],
+    "correct": "A",
+    "why_correct": "Arbitrary iteration caps hide the real termination signal and can stop a model that legitimately needs more turns. The loop must first check stop_reason for genuine completion and treat the cap only as a safety backstop against uncontrolled loops.",
+    "why_others_wrong": {
+      "Raise the cap to twenty iterations so most complex cases resolve in one pass.": "Adjusting the cap still ignores the actual completion signal and can waste budget on finished work.",
+      "Detect completion by comparing summary length across consecutive turns.": "Length is a heuristic that says nothing about whether the response is truly complete or a tool call is pending.",
+      "Remove the cap entirely and let the loop run until the account times out.": "An unbounded loop trades one failure mode for runaway cost with no upper bound."
+    },
+    "tricky": "Caps are a defensible safety mechanism, but they must never replace the stop_reason check as the primary termination signal.",
+    "study_topic": "Domain 1 → Agentic loop (1.1)",
+    "key_concept": "Iteration caps are a backstop, not the terminator"
+  },
+  {
+    "number": 13, "domain": "D1", "topic": "Task decomposition",
+    "complexity": "Direct Recall", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A team must build a predictable review pipeline that checks pricing, compliance, and accessibility aspects in a fixed order on every product page.",
+    "question": "Which decomposition approach is the best fit for this predictable, ordered workflow?",
+    "options": [
+      "Fixed sequential prompt chaining where each validated stage output feeds the next stage.",
+      "Dynamic adaptive decomposition that generates review subtasks at runtime from each page.",
+      "A single-session loop that revisits each aspect until the page content changes.",
+      "Parallel decomposition that spawns one reviewer subagent per aspect for each page."
+    ],
+    "correct": "A",
+    "why_correct": "Fixed sequential (prompt-chaining) decomposition is the right choice when steps are known in advance and must run in a stable order. Dynamic adaptive decomposition is for open-ended investigation where subtasks emerge at runtime, which this fixed checklist does not resemble.",
+    "why_others_wrong": {
+      "Dynamic adaptive decomposition that generates review subtasks at runtime from each page.": "Adaptive planning suits open-ended discovery, not a fixed, predictable checklist that is already defined.",
+      "A single-session loop that revisits each aspect until the page content changes.": "A loop revisiting aspects adds randomness and does not guarantee the required ordering.",
+      "Parallel decomposition that spawns one reviewer subagent per aspect for each page.": "Running aspects in parallel breaks the explicitly ordered nature of this compliance review."
+    },
+    "tricky": "Fixed sequential is for known, ordered workflows; dynamic adaptive is for discovery work where the steps are not known up front.",
+    "study_topic": "Domain 1 → Task decomposition (1.6)",
+    "key_concept": "Fixed sequential vs dynamic adaptive decomposition"
+  },
+  {
+    "number": 14, "domain": "D1", "topic": "Agentic loop",
+    "complexity": "Multi-step", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "An agent runs a two-turn flow: it calls lookup_order, receives the result, then immediately makes the next call without ever including the earlier tool result in the message history. Its follow-up decisions repeatedly contradict the returned data.",
+    "question": "Which missing loop step most likely causes the contradictory follow-up behavior?",
+    "options": [
+      "Raising the token budget so earlier tool output can be re-sent in the next request.",
+      "Appending each tool result to the conversation before the next turn begins.",
+      "Switching the project from the Messages API to a stateless completion call.",
+      "Trimming each tool result to a one-line summary already present in the request."
+    ],
+    "correct": "B",
+    "why_correct": "Tool results must be appended to the conversation history before the next turn; otherwise the model never sees the data its decisions depend on. This is the core bookkeeping rule of the agentic loop and is precisely what the scenario omits.",
+    "why_others_wrong": {
+      "Raising the token budget so earlier tool output can be re-sent in the next request.": "More tokens do not help unless the tool result is actually placed into the message history.",
+      "Switching the project from the Messages API to a stateless completion call.": "A stateless call would make the history problem worse, not better.",
+      "Trimming each tool result to a one-line summary already present in the request.": "A summary is not the tool result itself; the raw return still never reaches the model's context."
+    },
+    "tricky": "This is loop plumbing, not configuration: the failure is forgetting to feed tool results back before the next API call.",
+    "study_topic": "Domain 1 → Agentic loop (1.1)",
+    "key_concept": "Append tool results to history before the next turn"
+  },
+  {
+    "number": 15, "domain": "D1", "topic": "Multi-agent orchestration",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A subagent writes vivid but wrong details about a user's account. The coordinator's spawn prompt contained only the account ID and a generic one-line task description.",
+    "question": "What is the most likely cause of the subagent inventing account details?",
+    "options": [
+      "The subagent never inherited the coordinator's history, and the needed facts were not passed explicitly in the spawn prompt.",
+      "The subagent's temperature was configured too high, causing creative prose generation.",
+      "The coordinator accidentally merged the account tool into its own tool list instead of the subagent's.",
+      "The model endpoint used for the subagent lacks the account retrieval tool entirely."
+    ],
+    "correct": "A",
+    "why_correct": "Because of critical isolation, subagents do not inherit the coordinator's history; everything the subagent needs must be explicit in its prompt. Passing only an ID and a generic task forced the model to improvise the account details it was not given.",
+    "why_others_wrong": {
+      "The subagent's temperature was configured too high, causing creative prose generation.": "Higher temperature increases randomness but does not remove access to facts that were never provided.",
+      "The coordinator accidentally merged the account tool into its own tool list instead of the subagent's.": "Tool placement could cause a missing-tool error, but it would not make the subagent invent specific figures.",
+      "The model endpoint used for the subagent lacks the account retrieval tool entirely.": "An unavailable tool would produce a failure or empty data, not fabricated yet plausible-sounding account details."
+    },
+    "tricky": "The exam frames this as a subagent quality problem, but the correct root cause is missing context in the coordinator's spawn prompt.",
+    "study_topic": "Domain 1 → Multi-agent orchestration (1.2)",
+    "key_concept": "Subagents do not inherit coordinator history"
+  },
+  {
+    "number": 16, "domain": "D1", "topic": "Session management",
+    "complexity": "Direct Recall", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "A developer closes Claude Code, then returns the next day and wants to continue a specifically named session because its prior context remains valid for today's work.",
+    "question": "Which command resumes that exact named session?",
+    "options": [
+      "claude --resume <session-name> to continue the named session directly.",
+      "claude --fork <session-name> to branch a fresh baseline from it.",
+      "claude --continue to reload the most recently compacted transcript.",
+      "claude --session <session-name> --refresh to merge it into a new session."
+    ],
+    "correct": "A",
+    "why_correct": "claude --resume <session-name> continues a specific named session when the prior context is still valid. Forking would create a new branch, and there is no --refresh merge flag that reattaches a session.",
+    "why_others_wrong": {
+      "claude --fork <session-name> to branch a fresh baseline from it.": "fork_session creates parallel branches; it does not resume the original working session.",
+      "claude --continue to reload the most recently compacted transcript.": "The resume-by-name mechanism, not a generic continue flag, is what reopens a named session.",
+      "claude --session <session-name> --refresh to merge it into a new session.": "There is no such merge-refresh flag; resuming is the supported path for continuing a session."
+    },
+    "tricky": "Resume continues a session; fork branches from it. Learners often pick fork when the intent is simply to carry on.",
+    "study_topic": "Domain 1 → Session management (1.7)",
+    "key_concept": "--resume <session-name>"
+  },
+  {
+    "number": 17, "domain": "D2", "topic": "Tool descriptions",
+    "complexity": "Direct Recall", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "An agent exposes lookup_order and billing_service, but order queries keep getting routed to billing_service during live support.",
+    "question": "What is the root cause mechanism behind this misrouting?",
+    "options": [
+      "The tool descriptions are too generic for the model to tell the two tools apart.",
+      "The model endpoint cannot parse more than one tool definition in a request.",
+      "The tools are declared in reverse alphabetical order in the payload.",
+      "The conversation history is truncated before every tool call."
+    ],
+    "correct": "A",
+    "why_correct": "Tool descriptions are the selection mechanism: the model chooses tools by reading their descriptions. Generic one-line descriptions such as 'retrieves customer information' leave two tools indistinguishable, which is the classic cause of misrouting.",
+    "why_others_wrong": {
+      "The model endpoint cannot parse more than one tool definition in a request.": "Tools are arrays; multiple definitions per request are fully supported.",
+      "The tools are declared in reverse alphabetical order in the payload.": "Declaration order does not affect which tool the model selects.",
+      "The conversation history is truncated before every tool call.": "History length may affect context, but it does not blur the boundary between two tool definitions."
+    },
+    "tricky": "Descriptions are not supplementary documentation; they are literally how the model decides which tool matches a request.",
+    "study_topic": "Domain 2 → Tool descriptions (2.1)",
+    "key_concept": "Descriptions are the selection mechanism"
+  },
+  {
+    "number": 18, "domain": "D2", "topic": "Tool descriptions",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "Similarly-behaved get_customer and get_account_tier tools with one-line descriptions misroute about 9% of calls during peak hours. The team is discussing a routing classifier in front of both tools.",
+    "question": "What is the most appropriate first fix for the misrouting?",
+    "options": [
+      "Merge both tools into one generic customer tool to remove the ambiguity.",
+      "Add few-shot transcript examples of correct tool selection to the prompt.",
+      "Deploy a routing classifier in front of both tools to pick the target.",
+      "Expand each description with purpose, input constraints, examples, and when-NOT-to-use boundaries."
+    ],
+    "correct": "D",
+    "why_correct": "The documented fix for misrouting is to expand the tool descriptions with purpose, input format, example queries, edge cases, and explicit boundaries between the two tools. Merging tools, few-shot examples, and routing classifiers are the known wrong fixes for this failure mode.",
+    "why_others_wrong": {
+      "Merge both tools into one generic customer tool to remove the ambiguity.": "Merging removes the distinction the caller depends on and degrades routing further.",
+      "Add few-shot transcript examples of correct tool selection to the prompt.": "Examples are not the selection mechanism and are listed as a wrong fix for description-driven misrouting.",
+      "Deploy a routing classifier in front of both tools to pick the target.": "A classifier is an over-engineered first step; the correct remedy is to fix the descriptions."
+    },
+    "tricky": "The exam specifically lists expanding descriptions as the fix and marks merging, few-shot, and routing classifiers as distractors.",
+    "study_topic": "Domain 2 → Tool descriptions (2.1)",
+    "key_concept": "Expand descriptions to fix misrouting"
+  },
+  {
+    "number": 19, "domain": "D2", "topic": "Error handling",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A tool fails in three different ways: a network timeout on lookup_order, a request for a nonexistent order ID, and an order that is already fully refunded.",
+    "question": "Which classification correctly separates these failures for the agent to act on?",
+    "options": [
+      "Transient for the timeout, Validation for the bad ID, and Business for the already-refunded order.",
+      "Permission for the timeout, Business for the bad ID, and Transient for the refunded order.",
+      "Validation for all three because every failure comes from a single tool call.",
+      "Transient for the bad ID, Permission for the timeout, and Validation for the refunded order."
+    ],
+    "correct": "A",
+    "why_correct": "The four error categories are Transient (retry), Validation (fix the input), Business (not retryable, use an alternative workflow), and Permission (escalate to a human). The timeout is transient, a nonexistent ID is an input/validation error, and an already-refunded order is a business-state error.",
+    "why_others_wrong": {
+      "Permission for the timeout, Business for the bad ID, and Transient for the refunded order.": "A timeout is transient, a bad ID is validation, and a refunded order is business state; this swaps all three.",
+      "Validation for all three because every failure comes from a single tool call.": "Failure origin does not decide the category; retryability and cause do.",
+      "Transient for the bad ID, Permission for the timeout, and Validation for the refunded order.": "This reverses the cause of each failure and misdirects the recovery behavior."
+    },
+    "tricky": "Business errors are not retryable even though they look like failures; the correct response is an alternative workflow, not a retry.",
+    "study_topic": "Domain 2 → Error handling (2.2)",
+    "key_concept": "Four error categories and their recovery paths"
+  },
+  {
+    "number": 20, "domain": "D2", "topic": "Error handling",
+    "complexity": "Direct Recall", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A custom tool hits an internal failure after partially writing a record, and the agent must know the operation failed at the tool level instead of guessing from a normal-looking result.",
+    "question": "Which signal tells the model that a tool-level failure occurred?",
+    "options": [
+      "Returning an empty array from the tool to indicate that no work was done.",
+      "Raising the tool description's max_tokens value inside its input schema.",
+      "Setting the MCP isError flag to true on the error result sent back to the agent.",
+      "Adding a second always-succeeding tool that confirms the first call ran."
+    ],
+    "correct": "C",
+    "why_correct": "The MCP isError flag marks a tool response as a tool-level failure when returned to the agent. The model can then analyze the error and decide the next step, which empty arrays and secondary confirmations cannot signal reliably.",
+    "why_others_wrong": {
+      "Returning an empty array from the tool to indicate that no work was done.": "An empty result reads as a valid empty result, so the failure would be silently suppressed.",
+      "Raising the tool description's max_tokens value inside its input schema.": "max_tokens is part of the model call configuration, not a field of the input schema.",
+      "Adding a second always-succeeding tool that confirms the first call ran.": "A confirming tool cannot communicate whether the original operation actually failed."
+    },
+    "tricky": "Empty or normal-looking outputs must not be used to signal failure; that is exactly the silent-suppression anti-pattern.",
+    "study_topic": "Domain 2 → Error handling (2.2)",
+    "key_concept": "MCP isError flag"
+  },
+  {
+    "number": 21, "domain": "D2", "topic": "Error handling",
+    "complexity": "Multi-step", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A document search tool returns an empty result list for a query. An automatic retry loop re-runs the identical query with backoff, burns extra tokens, and delays downstream ingestion, and the next run again returns nothing.",
+    "question": "What is the correct interpretation of this empty result?",
+    "options": [
+      "It is a valid empty result; the source was reached and found no matches, so the query should not be retried.",
+      "It is an access failure that must be retried until the source finally responds.",
+      "It is a permissions problem that should be escalated to a human operator.",
+      "It is a tool defect and the whole extraction workflow should terminate immediately."
+    ],
+    "correct": "A",
+    "why_correct": "An access failure means the tool could not reach the source and may be retryable; a valid empty result means the source responded successfully with zero matches, which is a legitimate success. Retrying a valid empty result wastes tokens and is the exact anti-pattern described.",
+    "why_others_wrong": {
+      "It is an access failure that must be retried until the source finally responds.": "An empty but successful response proves the source was reached, so there is nothing to retry.",
+      "It is a permissions problem that should be escalated to a human operator.": "There is no evidence of a permission denial; the query simply matched nothing.",
+      "It is a tool defect and the whole extraction workflow should terminate immediately.": "Terminating a workflow on a single empty result throws away healthy partial output."
+    },
+    "tricky": "The caption that matters is success-with-no-matches versus can't-reach-source; only the latter warrants a retry.",
+    "study_topic": "Domain 2 → Error handling (2.2)",
+    "key_concept": "Access failure vs valid empty result"
+  },
+  {
+    "number": 22, "domain": "D2", "topic": "Tool distribution",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "An application must always receive structured extraction output for a document whose type is unknown in advance, and one of several schema tools will fit the incoming document shape.",
+    "question": "Which tool_choice setting guarantees a tool is invoked while still letting the model pick the right schema tool?",
+    "options": [
+      "tool_choice 'auto', which lets the model return free-form text instead of a tool call.",
+      "tool_choice 'any', which forces a tool call while the model chooses the tool.",
+      "A forced tool_choice on one schema tool, mapping every document type to it.",
+      "tool_choice 'none' together with a prompt asking for matching JSON."
+    ],
+    "correct": "B",
+    "why_correct": "tool_choice 'any' guarantees that the model calls a tool, while allowing the model to choose which one fits. That is exactly what is needed when a structured call is mandatory but the correct schema depends on unknown document content.",
+    "why_others_wrong": {
+      "tool_choice 'auto', which lets the model return free-form text instead of a tool call.": "'auto' permits conversational text, so structured output is not guaranteed.",
+      "A forced tool_choice on one schema tool, mapping every document type to it.": "Forcing a single schema fits all types poorly and would coerce mismatched structures.",
+      "tool_choice 'none' together with a prompt asking for matching JSON.": "'none' disables tool calling entirely, defeating the requirement for guaranteed structured output."
+    },
+    "tricky": "'any' guarantees a tool call but not which tool; 'auto' guarantees nothing of the sort. Mixing these two is a perennially tested confusion.",
+    "study_topic": "Domain 2 → Tool distribution (2.3)",
+    "key_concept": "tool_choice 'any' vs 'auto'"
+  },
+  {
+    "number": 23, "domain": "D2", "topic": "Tool distribution",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "Before enrichment can run, a specific extraction tool must complete first for every document. The team needs the extractor to deterministically run before any other processing.",
+    "question": "How is that extraction tool forced to be the tool that is invoked?",
+    "options": [
+      "Use tool_choice 'any' and rely on the model picking the extractor first.",
+      "Use tool_choice 'auto' with a strong paragraph in the system prompt.",
+      "Use tool_choice {'type': 'tool', 'name': 'extract_doc'} to force that exact tool.",
+      "Strip all other tool definitions so only extract_doc remains in the payload."
+    ],
+    "correct": "C",
+    "why_correct": "tool_choice {'type': 'tool', 'name': 'extract_doc'} forces the model to call exactly that tool. This is the documented mechanism for ensuring a specific extraction runs before subsequent processing, unlike auto or any which leave selection to the model.",
+    "why_others_wrong": {
+      "Use tool_choice 'any' and rely on the model picking the extractor first.": "'any' only guarantees a call, not which tool, so the extractor is not guaranteed.",
+      "Use tool_choice 'auto' with a strong paragraph in the system prompt.": "Prompt emphasis is probabilistic and cannot deterministically force the call.",
+      "Strip all other tool definitions so only extract_doc remains in the payload.": "Hiding other definitions disables legitimate processing rather than forcing an ordering."
+    },
+    "tricky": "Forcing a named tool is the deterministic guarantee; any/auto plus prose remain probabilistic.",
+    "study_topic": "Domain 2 → Tool distribution (2.3)",
+    "key_concept": "Forced tool_choice {'type':'tool','name':...}"
+  },
+  {
+    "number": 24, "domain": "D2", "topic": "MCP configuration",
+    "complexity": "Direct Recall", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "An MCP server exposes internal database schemas. Consumer apps currently re-poll the server every 30 seconds, but schema changes should be pushed to subscribers immediately.",
+    "question": "Which MCP feature is designed for this reactive state propagation?",
+    "options": [
+      "Expose the schemas as a Resource and send notifications/resources/updated when state changes.",
+      "Expose the schemas as a Tool and require clients to call it repeatedly.",
+      "Expose the schemas as a Prompt template with parameterized inputs.",
+      "Track schema state in the Prompts registry and restart the server periodically."
+    ],
+    "correct": "A",
+    "why_correct": "MCP Resources represent read-only data and state that clients can subscribe to; on change the server sends notifications/resources/updated so clients fetch fresh data without polling. Tools are for executing actions, not for reactive data streams.",
+    "why_others_wrong": {
+      "Expose the schemas as a Tool and require clients to call it repeatedly.": "Repeated tool calls are exactly the polling the requirement intends to eliminate.",
+      "Expose the schemas as a Prompt template with parameterized inputs.": "Prompts are reusable message templates, not a state subscription mechanism.",
+      "Track schema state in the Prompts registry and restart the server periodically.": "Restarting is disruptive and unrelated to notifying subscribers of changes."
+    },
+    "tricky": "Resources carry state and support change notifications; Tools execute actions. Choosing Tools here reproduces the polling anti-pattern.",
+    "study_topic": "Domain 2 → MCP configuration (2.4)",
+    "key_concept": "MCP Resources + notifications/resources/updated"
+  },
+  {
+    "number": 25, "domain": "D2", "topic": "MCP configuration",
+    "complexity": "Applied", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "An engineer adds an MCP server configuration containing a literal GitHub token so the whole repository team can share the server. Teammates cannot see the config, and the hard-coded credential is a security risk.",
+    "question": "Where should the project-shared MCP configuration actually live, and how should the token be handled?",
+    "options": [
+      "In .mcp.json at the repository root, referencing ${GITHUB_TOKEN} instead of a literal token.",
+      "In ~/.claude.json so only the engineer's machine can reach the server.",
+      "In the shell profile exported as CLAUDE_MCP_SERVERS for every user.",
+      "In a committed /mcp_settings.json file located beside the README."
+    ],
+    "correct": "A",
+    "why_correct": "Project-level MCP config belongs in .mcp.json at the repository root, where it is version-controlled and shared with the team. Credentials must use the ${GITHUB_TOKEN} environment-variable syntax to stay out of version control. ~/.claude.json is user-level and not shared.",
+    "why_others_wrong": {
+      "In ~/.claude.json so only the engineer's machine can reach the server.": "User-level config is personal and is precisely why teammates cannot see the server.",
+      "In the shell profile exported as CLAUDE_MCP_SERVERS for every user.": "Environment exports are machine-local, unversioned, and not the standard MCP project mechanism.",
+      "In a committed /mcp_settings.json file located beside the README.": "The recognized project filename is .mcp.json, not /mcp_settings.json."
+    },
+    "tricky": "The pairing to remember: .mcp.json is project-shared, ~/.claude.json is personal, and secrets belong in environment variables.",
+    "study_topic": "Domain 2 → MCP configuration (2.4)",
+    "key_concept": ".mcp.json (project) vs ~/.claude.json (user); ${GITHUB_TOKEN}"
+  },
+  {
+    "number": 26, "domain": "D2", "topic": "Built-in tools",
+    "complexity": "Multi-step", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "A developer must find every caller of the function settleInvoice across the codebase, then list all TypeScript test files by their path pattern.",
+    "question": "Which pairing of built-in tools is appropriate for each of these two tasks?",
+    "options": [
+      "Grep for the function callers and imports, and Glob for the test file path pattern.",
+      "Glob for the function callers and imports, and Grep for the test file paths.",
+      "Bash curl for the callers and Edit for the test file path listing.",
+      "Read on every source directory and Bash find for both patterns."
+    ],
+    "correct": "A",
+    "why_correct": "Grep searches file contents, which is how you find callers and imports of a function; Glob matches file paths, which is how you enumerate files by extension or naming pattern such as **/*.test.ts. The two tools answer categorically different questions.",
+    "why_others_wrong": {
+      "Glob for the function callers and imports, and Grep for the test file paths.": "Glob matches paths, so it cannot find callers inside file contents; Grep reads content, not path names.",
+      "Bash curl for the callers and Edit for the test file path listing.": "curl fetches URLs and Edit modifies files; neither discovers call sites or enumerates paths.",
+      "Read on every source directory and Bash find for both patterns.": "Reading whole trees is heavy, and find duplicates what Glob already expresses as a pattern."
+    },
+    "tricky": "The mental model: Grep = content, Glob = path. Choosing the opposite pair is the most common mistake.",
+    "study_topic": "Domain 2 → Built-in tools (2.5)",
+    "key_concept": "Grep searches contents; Glob matches paths"
+  },
+  {
+    "number": 27, "domain": "D2", "topic": "Tool definitions and JSON schema",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "A developer defines a custom lookup_user tool, and Claude refuses to invoke it because validation rejects the input schema. The properties object maps user_id directly to the string 'string'.",
+    "question": "What is wrong with this tool's input_schema?",
+    "options": [
+      "The name field must start with a capital letter to satisfy JSON Schema conventions.",
+      "The description field is not permitted inside a tool definition.",
+      "user_id must be an object such as {'type': 'string'}, not the primitive string 'string'.",
+      "The schema key must be renamed from input_schema to parameters_schema."
+    ],
+    "correct": "C",
+    "why_correct": "In valid JSON Schema (which tool definitions follow), every property must declare its constraints by mapping to an object such as {'type': 'string'}. Mapping user_id to the primitive string 'string' is invalid and fails schema validation.",
+    "why_others_wrong": {
+      "The name field must start with a capital letter to satisfy JSON Schema conventions.": "JSON Schema does not impose case conventions on property names.",
+      "The description field is not permitted inside a tool definition.": "description is a valid, encouraged field of a tool definition.",
+      "The schema key must be renamed from input_schema to parameters_schema.": "The required key in the tool definition is input_schema, not parameters_schema."
+    },
+    "tricky": "Each schema property must be a metadata object, not a raw type string; this is one of the most common hand-written tool-schema mistakes.",
+    "study_topic": "Domain 4 → Structured output (4.3)",
+    "key_concept": "input_schema properties must be JSON Schema objects"
+  },
+  {
+    "number": 28, "domain": "D3", "topic": "CLAUDE.md hierarchy",
+    "complexity": "Direct Recall", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "Only one user follows a set of formatting and security standards, stored in their personal configuration, while the rest of the team keeps violating the same rules.",
+    "question": "Where do team-wide standards belong so every developer gets them automatically?",
+    "options": [
+      "In user-level ~/.claude/CLAUDE.md on each developer's personal machine.",
+      "In project-level CLAUDE.md at the repo root or under .claude/CLAUDE.md.",
+      "In a shared email with the standards pasted into each individual request.",
+      "In the README, trusting developers to read documentation before coding."
+    ],
+    "correct": "B",
+    "why_correct": "Project-level CLAUDE.md (root CLAUDE.md or .claude/CLAUDE.md) is version-controlled and applied to everyone working in the repository. User-level files are personal and not shared, which is exactly why only one developer currently obeys the standards.",
+    "why_others_wrong": {
+      "In user-level ~/.claude/CLAUDE.md on each developer's personal machine.": "User-level config is personal and not version-controlled, so it cannot propagate team rules.",
+      "In a shared email with the standards pasted into each individual request.": "Email is not part of the tool's loading mechanism and is not enforceable.",
+      "In the README, trusting developers to read documentation before coding.": "READMEs are for humans; Claude Code loads instructions from CLAUDE.md, not prose documentation."
+    },
+    "tricky": "The hierarchy matters: project-level is shared and versioned; user-level is only ever that one user's context.",
+    "study_topic": "Domain 3 → CLAUDE.md hierarchy (3.1)",
+    "key_concept": "Project-level CLAUDE.md is version-controlled and shared"
+  },
+  {
+    "number": 29, "domain": "D3", "topic": "CLAUDE.md hierarchy",
+    "complexity": "Applied", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "A new engineer pushes code that violates the team's style rules. The rules exist only in the senior engineer's personal CLAUDE.md and were never committed to the repository.",
+    "question": "What is the root cause of the new engineer missing the team rules?",
+    "options": [
+      "The engineer's machine lacked the RAM required to load the company rules.",
+      "The company style guide was written in a deprecated markdown dialect.",
+      "The guidelines lived in user-level config instead of project-level config.",
+      "Git hooks were removed during the latest CI/CD platform rollout."
+    ],
+    "correct": "C",
+    "why_correct": "Team guidance belongs in project-level CLAUDE.md, which is version-controlled and loaded by every developer. Hosting it in a senior engineer's user-level file meant the new engineer's Claude Code never loaded it, which is the documented root cause in the exam traps.",
+    "why_others_wrong": {
+      "The engineer's machine lacked the RAM required to load the company rules.": "Loading text rules is not a memory problem; the real issue is where the file lives.",
+      "The company style guide was written in a deprecated markdown dialect.": "Markdown dialects do not gate which CLAUDE.md files are loaded.",
+      "Git hooks were removed during the latest CI/CD platform rollout.": "Hooks might affect enforcement, but they cannot explain why personal config was never shared."
+    },
+    "tricky": "This is a config-location failure (user-level vs project-level), not a tooling or capacity problem.",
+    "study_topic": "Domain 3 → CLAUDE.md hierarchy (3.1)",
+    "key_concept": "User-level config is never shared with the team"
+  },
+  {
+    "number": 30, "domain": "D3", "topic": "CLAUDE.md debugging",
+    "complexity": "Applied", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "The same repository behaves differently on two machines: one obeys project conventions and the other ignores them. Engineers suspect several CLAUDE.md files are being loaded or shadowing each other.",
+    "question": "Which Claude Code command inspects which CLAUDE.md files are actually loaded?",
+    "options": [
+      "The /compact command, which summarizes the currently loaded instruction files.",
+      "The /clear command, which flushes the loaded instruction cache.",
+      "The /status command, which prints the installed plugin names.",
+      "The /memory command, which lists the CLAUDE.md files currently in scope."
+    ],
+    "correct": "D",
+    "why_correct": "/memory is the debugging command that shows which CLAUDE.md files are loaded, intended exactly for diagnosing inconsistent behavior across sessions or machines. The other commands do not list instruction files.",
+    "why_others_wrong": {
+      "The /compact command, which summarizes the currently loaded instruction files.": "/compact compresses conversation history; it does not enumerate loaded CLAUDE.md files.",
+      "The /clear command, which flushes the loaded instruction cache.": "Clearing removes state but does not reveal which files were loaded.",
+      "The /status command, which prints the installed plugin names.": "Plugin names are unrelated to which CLAUDE.md instruction files are in scope."
+    },
+    "tricky": "/memory is the diagnostic tool for instruction loading, not for summarizing or clearing context.",
+    "study_topic": "Domain 3 → CLAUDE.md hierarchy (3.1)",
+    "key_concept": "/memory inspects loaded CLAUDE.md files"
+  },
+  {
+    "number": 31, "domain": "D3", "topic": "CLAUDE.md @import",
+    "complexity": "Direct Recall", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "A team's root CLAUDE.md is getting long, and they want to split testing rules into a separate markdown file while keeping the instruction set modular.",
+    "question": "Which syntax lets Claude Code reference an external rules file from the root CLAUDE.md?",
+    "options": [
+      "A git submodule named after the rules folder, cloned into the user's home directory.",
+      "An @import line pointing to the external rules file from the root CLAUDE.md.",
+      "A Docker COPY directive that stages the rules file into the working tree.",
+      "A markdown hyperlink that the reader must click before coding."
+    ],
+    "correct": "B",
+    "why_correct": "@import is the documented mechanism for referencing external files from a CLAUDE.md, keeping the instruction set modular while everything is still loaded automatically. This matches patterns such as @import ./rules/testing.md.",
+    "why_others_wrong": {
+      "A git submodule named after the rules folder, cloned into the user's home directory.": "Submodules affect dependency checkout, not CLAUDE.md instruction loading.",
+      "A Docker COPY directive that stages the rules file into the working tree.": "Container directives have nothing to do with Claude Code's instruction files.",
+      "A markdown hyperlink that the reader must click before coding.": "Links are for human readers; they do not load instructions into the model's context."
+    },
+    "tricky": "@import is about token-efficient modularization of instructions, not about git or container mechanics.",
+    "study_topic": "Domain 3 → CLAUDE.md hierarchy (3.1)",
+    "key_concept": "@import syntax for modular CLAUDE.md"
+  },
+  {
+    "number": 32, "domain": "D3", "topic": "Path-specific rules",
+    "complexity": "Multi-step", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "TypeScript test files are scattered across many directories. The team wants style rules that activate automatically when ANY test file is edited, without duplicating a CLAUDE.md into every folder.",
+    "question": "Which mechanism applies rules to a file type across the entire codebase?",
+    "options": [
+      "A directory-level CLAUDE.md copied into every folder that contains tests.",
+      "A .claude/rules file with a glob pattern such as paths: ['**/*.test.tsx'].",
+      "A global ~/.claude/CLAUDE.md entry that applies rules to every repository.",
+      "A CI job that greps all test files and injects the rules into every prompt."
+    ],
+    "correct": "B",
+    "why_correct": "Path-specific rules in .claude/rules/ with paths glob patterns activate on matching files anywhere in the codebase and load only when those files are edited, saving tokens. A directory CLAUDE.md only covers one directory, so it cannot span scattered test files.",
+    "why_others_wrong": {
+      "A directory-level CLAUDE.md copied into every folder that contains tests.": "Copying files everywhere duplicates content and misses folders that are added later.",
+      "A global ~/.claude/CLAUDE.md entry that applies rules to every repository.": "A global user-level file over-applies to unrelated work and is not versioned with the repo.",
+      "A CI job that greps all test files and injects the rules into every prompt.": "Prompt injection in CI is external machinery, not Claude Code's built-in path-rule mechanism."
+    },
+    "tricky": "Glob-based .claude/rules span the whole codebase; directory CLAUDE.md files are limited to one directory.",
+    "study_topic": "Domain 3 → Path-specific rules (3.3)",
+    "key_concept": "pages glob patterns in .claude/rules"
+  },
+  {
+    "number": 33, "domain": "D3", "topic": "Project context and indexing",
+    "complexity": "Applied", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "In a large monorepo, Claude Code startup is sluggish because it ingests node_modules, build artifacts, and logs into project context on every launch.",
+    "question": "How should these unwanted paths be excluded from indexing?",
+    "options": [
+      "List the paths in .gitignore or a .claudeignore file at the repository root.",
+      "Rename node_modules to node_modules_backup in every workspace directory.",
+      "Pass an --exclude-all flag on every Claude Code invocation from CI and desktop.",
+      "Zip the repository before launching so the CLI never scans those folders."
+    ],
+    "correct": "A",
+    "why_correct": "Claude Code respects .gitignore entries and a dedicated .claudeignore file at the repository root to skip heavy directories such as node_modules, build artifacts, and logs when building project context.",
+    "why_others_wrong": {
+      "Rename node_modules to node_modules_backup in every workspace directory.": "Renaming breaks the tools and packages that expect that folder name.",
+      "Pass an --exclude-all flag on every Claude Code invocation from CI and desktop.": "There is no --exclude-all flag; exclusion is configured declaratively in ignore files.",
+      "Zip the repository before launching so the CLI never scans those folders.": "Zipping the repo hides everything and defeats the workflow entirely."
+    },
+    "tricky": "Ignore-file configuration is the supported mechanism; there is no universal CLI exclusion flag.",
+    "study_topic": "Domain 3 → Project context and ignored files (3.3)",
+    "key_concept": ".gitignore / .claudeignore exclude paths from indexing"
+  },
+  {
+    "number": 34, "domain": "D3", "topic": "Non-interactive CI execution",
+    "complexity": "Applied", "scenario_name": "Claude Code for CI/CD",
+    "scenario": "A GitHub Action runs claude to auto-review pull requests, but the job hangs forever because the CLI waits for keyboard confirmation before editing files and running commands.",
+    "question": "Which invocation runs Claude Code non-interactively in CI?",
+    "options": [
+      "claude --interactive=false combined with a TTY allocation in the runner.",
+      "claude --auto-approve-all without any change to the execution mode.",
+      "claude --mode=agent --wait so the workflow suspends on each confirmation.",
+      "claude -p 'prompt' with permission skipping so tool execution proceeds headlessly."
+    ],
+    "correct": "D",
+    "why_correct": "The non-interactive print mode is the lowercase -p flag, which makes Claude Code run headlessly without a terminal prompt; combining it with permission skipping lets file edits and commands execute without a human in CI. This is the documented fix for jobs that hang.",
+    "why_others_wrong": {
+      "claude --interactive=false combined with a TTY allocation in the runner.": "--interactive=false is not the actual flag; headless execution comes from -p.",
+      "claude --auto-approve-all without any change to the execution mode.": "Approving permissions does not stop the CLI from waiting for input at a terminal.",
+      "claude --mode=agent --wait so the workflow suspends on each confirmation.": "A --wait on confirmations is the opposite of headless execution."
+    },
+    "tricky": "The exam tests the exact flag: -p is the non-interactive mode, not --interactive=false, --auto-approve-all, or env-var hacks.",
+    "study_topic": "Domain 3 → CI/CD integration (3.6)",
+    "key_concept": "-p flag for non-interactive mode"
+  },
+  {
+    "number": 35, "domain": "D3", "topic": "CI/CD output formats",
+    "complexity": "Direct Recall", "scenario_name": "Claude Code for CI/CD",
+    "scenario": "A CI step must post structured findings to an analytics dashboard, and the pipeline will parse the output programmatically with a JSON toolchain.",
+    "question": "Which flag makes Claude Code print machine-parseable output for automated posting?",
+    "options": [
+      "--format rich to capture an interactive terminal screen for the dashboard.",
+      "--output-format json to produce structured, machine-parseable findings.",
+      "--json-echo to mirror the raw session transcripts into the logs.",
+      "--print human with color codes so operators can read the findings."
+    ],
+    "correct": "B",
+    "why_correct": "--output-format json is the documented flag for structured, parseable output in automated CI flows. The pipeline can consume the JSON directly to post findings without scraping prose.",
+    "why_others_wrong": {
+      "--format rich to capture an interactive terminal screen for the dashboard.": "Screen capture is for human consumption and cannot be parsed as structured data.",
+      "--json-echo to mirror the raw session transcripts into the logs.": "There is no such flag, and raw transcripts are not structured findings.",
+      "--print human with color codes so operators can read the findings.": "Human-formatted, color-coded text is the opposite of machine-parseable JSON."
+    },
+    "tricky": "Structured integration output is the -p-mode companion: non-interactive execution plus JSON output.",
+    "study_topic": "Domain 3 → CI/CD integration (3.6)",
+    "key_concept": "--output-format json"
+  },
+  {
+    "number": 36, "domain": "D3", "topic": "Custom commands and skills",
+    "complexity": "Multi-step", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "A skill performs a long codebase analysis whose verbose output floods the main conversation. The team wants that exploratory output contained in a separate context.",
+    "question": "Which skill frontmatter setting isolates the verbose output of this skill?",
+    "options": [
+      "context: fork to run the skill in an isolated sub-context.",
+      "allowed-tools: [] to prevent the skill from calling any tool.",
+      "argument-hint: 'path' to prompt for the target directory.",
+      "description: 'analysis' to label the skill for autocomplete."
+    ],
+    "correct": "A",
+    "why_correct": "context: fork executes the skill in a forked, isolated context so verbose exploratory output remains contained instead of polluting the main conversation. This is the intended setting for codebase analysis and brainstorming skills.",
+    "why_others_wrong": {
+      "allowed-tools: [] to prevent the skill from calling any tool.": "Restricting tools affects capabilities, not where the output is placed.",
+      "argument-hint: 'path' to prompt for the target directory.": "Argument hints handle parameter prompting, not context isolation.",
+      "description: 'analysis' to label the skill for autocomplete.": "A description improves discoverability, not output containment."
+    },
+    "tricky": "context: fork is about isolation of long-running exploratory output; it is distinct from tool restrictions and argument hints.",
+    "study_topic": "Domain 3 → Custom commands (3.2)",
+    "key_concept": "Skill frontmatter context: fork"
+  },
+  {
+    "number": 37, "domain": "D3", "topic": "Plan mode vs direct execution",
+    "complexity": "Applied", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "A ticket asks for a one-line configuration change in a well-understood file, and the team wants the fastest safe outcome with minimal ceremony.",
+    "question": "Which execution style fits this clearly scoped, single-file change?",
+    "options": [
+      "Plan mode with an Explore subagent to map the whole repository first.",
+      "A full architectural review meeting before touching the configuration.",
+      "Direct execution of the single-file fix rather than a planning phase.",
+      "A research pass that consults external documentation for the option's history."
+    ],
+    "correct": "C",
+    "why_correct": "Direct execution is appropriate when the change is well understood, single-file, and limited in scope. Plan mode and exploratory investigation are for large, ambiguous, or multi-file work such as 45+ file modifications.",
+    "why_others_wrong": {
+      "Plan mode with an Explore subagent to map the whole repository first.": "Plan mode reserves context and time for architectural decisions this one-line fix does not need.",
+      "A full architectural review meeting before touching the configuration.": "Meetings and ceremony exceed the scope of a clearly understood one-line change.",
+      "A research pass that consults external documentation for the option's history.": "Researching release history adds no safety for a trivial, understood edit."
+    },
+    "tricky": "The pattern is plan mode for investigation-heavy work and direct execution for well-scoped fixes; choosing the wrong one wastes either safety or time.",
+    "study_topic": "Domain 3 → Plan mode (3.4)",
+    "key_concept": "Direct execution for well-scoped single-file fixes"
+  },
+  {
+    "number": 38, "domain": "D3", "topic": "Iterative refinement",
+    "complexity": "Applied", "scenario_name": "Code Generation with Claude Code",
+    "scenario": "A parser keeps failing on edge cases. Prose descriptions have not improved behavior across several iterations.",
+    "question": "Which feedback style is most effective for guiding the next implementation pass?",
+    "options": [
+      "A longer prose description restating the parser's intended behavior.",
+      "A request to add more inline comments to the existing parser code.",
+      "Concrete input/output examples with failing cases, plus a test reproducing each failure.",
+      "Increasing the model temperature to widen the search space during generation."
+    ],
+    "correct": "C",
+    "why_correct": "Concrete input/output examples beat prose, and sharing failing tests directs the model precisely at the edge cases to fix. The specification pattern is examples plus tests that reproduce the failure, which is the documented most effective refinement style.",
+    "why_others_wrong": {
+      "A longer prose description restating the parser's intended behavior.": "More prose is the approach that already failed across multiple iterations.",
+      "A request to add more inline comments to the existing parser code.": "Comments document behavior; they do not change what the parser does.",
+      "Increasing the model temperature to widen the search space during generation.": "Randomness does not target the specific edge-case failures the tests expose."
+    },
+    "tricky": "Refinement is driven by concrete examples and failing tests, not by longer instructions or randomness.",
+    "study_topic": "Domain 3 → Iterative refinement (3.5)",
+    "key_concept": "Examples and test-driven iteration beat prose"
+  },
+  {
+    "number": 39, "domain": "D3", "topic": "Custom commands",
+    "complexity": "Direct Recall", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "A team wants a reusable slash command that is committed to version control so every developer in the repository can use it.",
+    "question": "Where do project-scoped slash commands live so they are shared with the team?",
+    "options": [
+      "In ~/.claude/commands/, which stays personal to each developer.",
+      "In .claude/commands/, committed and shared via the repository.",
+      "In the root package.json scripts field for global reach.",
+      "In the user's shell profile as a shell alias for each command."
+    ],
+    "correct": "B",
+    "why_correct": "Project-scoped slash commands live in .claude/commands/ and are shared with the team through version control, exactly matching the requirement. ~/.claude/commands/ holds personal commands that are not shared.",
+    "why_others_wrong": {
+      "In ~/.claude/commands/, which stays personal to each developer.": "User-level commands are personal and not version-controlled, so teammates cannot see them.",
+      "In the root package.json scripts field for global reach.": "package.json scripts run shell commands; they do not register Claude Code slash commands.",
+      "In the user's shell profile as a shell alias for each command.": "Shell aliases are machine-local and unrelated to Claude Code's command registry."
+    },
+    "tricky": "The path is the answer: .claude/commands/ = shared, ~/.claude/commands/ = personal.",
+    "study_topic": "Domain 3 → Custom commands (3.2)",
+    "key_concept": ".claude/commands/ is version-controlled and shared"
+  },
+  {
+    "number": 40, "domain": "D4", "topic": "Explicit criteria",
+    "complexity": "Direct Recall", "scenario_name": "Structured Data Extraction",
+    "scenario": "A compliance reviewer flags style preferences and trivial inefficiencies, drowning real findings in 380 false positives out of 900 scans.",
+    "question": "What is the most direct fix for this high false-positive rate?",
+    "options": [
+      "Rewrite the criteria to flag only claimed behavior contradicting actual code, skipping style preferences.",
+      "Calibrate by applying a confidence threshold of exactly fifty percent.",
+      "Retrain a separate model dedicated to style-related findings.",
+      "Reduce the scan corpus so fewer borderline items enter the pipeline."
+    ],
+    "correct": "A",
+    "why_correct": "Vague criteria such as 'be conservative' produce false positives. The fix is explicit, specific criteria that flag claims contradicting the code while excluding style preferences and naming conventions, phrased as false-positive reduction.",
+    "why_others_wrong": {
+      "Calibrate by applying a confidence threshold of exactly fifty percent.": "A fixed threshold does not teach the model which findings count; it only filters confidence.",
+      "Retrain a separate model dedicated to style-related findings.": "More machinery does not fix a scoring-criteria definition problem.",
+      "Reduce the scan corpus so fewer borderline items enter the pipeline.": "Testing on less data hides the false-positive problem instead of solving it."
+    },
+    "tricky": "False-positive control starts with explicit, behavioral criteria, not thresholds, models, or smaller datasets.",
+    "study_topic": "Domain 4 → Explicit criteria (4.1)",
+    "key_concept": "Explicit criteria reduce false positives"
+  },
+  {
+    "number": 41, "domain": "D4", "topic": "Explicit criteria and severity",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "A reviewer tool built from prose descriptions labels minor naming inconsistencies as high severity. A set of labelled examples exists but is not being used to calibrate severity.",
+    "question": "Which calibration asset best improves the severity judgement?",
+    "options": [
+      "A set of labelled CODE EXAMPLES with the correct severity assigned to each.",
+      "A longer word-count budget allocated to the severity prompt text.",
+      "A second reviewer pass that re-ranks every medium-severity finding.",
+      "A UI slider operators use to tune aggressiveness every day."
+    ],
+    "correct": "A",
+    "why_correct": "Severity calibration requires actual code examples with their correct severities, not prose descriptions. Labelled examples teach the model which cases count as high severity, which is the documented technique for fixing severity misjudgement.",
+    "why_others_wrong": {
+      "A longer word-count budget allocated to the severity prompt text.": "More words of prose repeat the approach that already failed.",
+      "A second reviewer pass that re-ranks every medium-severity finding.": "Re-ranking without calibration examples propagates the same misjudgement.",
+      "A UI slider operators use to tune aggressiveness every day.": "Manual tuning changes thresholds, not the underlying definition of severity."
+    },
+    "tricky": "Calibration is example-driven: code examples with labels beat any amount of prose.",
+    "study_topic": "Domain 4 → Explicit criteria (4.1)",
+    "key_concept": "Severity calibration needs CODE EXAMPLES"
+  },
+  {
+    "number": 42, "domain": "D4", "topic": "Few-shot prompting",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "An extraction step yields inconsistent output formatting and inconsistent judgement on ambiguous document segments, despite a long instruction block.",
+    "question": "Which technique most effectively improves this consistency?",
+    "options": [
+      "Appending more instruction paragraphs that restate the formatting rules.",
+      "Few-shot prompting with 2-4 worked examples showing the reasoning for each choice.",
+      "Raising the required confidence threshold to eighty percent.",
+      "Switching the extraction step to a faster, cheaper model endpoint."
+    ],
+    "correct": "B",
+    "why_correct": "Few-shot prompting with 2-4 examples that show the reasoning behind each choice is the most effective technique for consistency, beating more instructions or higher confidence thresholds. It targets inconsistent formatting and judgement on ambiguous cases directly.",
+    "why_others_wrong": {
+      "Appending more instruction paragraphs that restate the formatting rules.": "Additional instructions are the least effective lever; they increase length but not consistency.",
+      "Raising the required confidence threshold to eighty percent.": "A numeric threshold filters output; it does not make the model's judgement more consistent.",
+      "Switching the extraction step to a faster, cheaper model endpoint.": "Model choice may affect latency, not the consistency of ambiguous judgements."
+    },
+    "tricky": "The documented ordering: examples outperform instructions and thresholds for consistency problems.",
+    "study_topic": "Domain 4 → Few-shot prompting (4.2)",
+    "key_concept": "Few-shot examples with reasoning beat more instructions"
+  },
+  {
+    "number": 43, "domain": "D4", "topic": "Structured output via tool calling",
+    "complexity": "Multi-step", "scenario_name": "Structured Data Extraction",
+    "scenario": "A database loader breaks whenever the model wraps its JSON in markdown fences or adds prose. The target schema is fixed and must map exactly to a Pydantic model before insertion.",
+    "question": "Which technique most robustly enforces schema-compliant JSON output?",
+    "options": [
+      "Prompting 'return only JSON' with a stop sequence placed after the closing brace.",
+      "Forcing a tool whose schema matches the Pydantic model and setting tool_choice to that tool.",
+      "Adding a markdown sanitizer that strips code fences before parsing the JSON.",
+      "Post-processing with a regex that extracts the largest JSON object from the reply."
+    ],
+    "correct": "B",
+    "why_correct": "Defining a tool whose input schema matches the Pydantic model and forcing it with tool_choice eliminates syntax errors entirely, because the model emits structured parameter output instead of free-text JSON. Sanitizers and regex post-processing patch symptoms rather than removing the failure.",
+    "why_others_wrong": {
+      "Prompting 'return only JSON' with a stop sequence placed after the closing brace.": "Prompt-based JSON remains non-deterministic and can still include prose or fences.",
+      "Adding a markdown sanitizer that strips code fences before parsing the JSON.": "Sanitizing works around the formatting problem instead of constraining output structurally.",
+      "Post-processing with a regex that extracts the largest JSON object from the reply.": "Regex extraction is brittle and cannot recover semantics when the model decided to narrate."
+    },
+    "tricky": "The structural fix is tool calling with a schema contract; prompt engineering and post-processing are the alternatives the exam expects you to reject.",
+    "study_topic": "Domain 4 → Structured output (4.3)",
+    "key_concept": "tool_use with schema + tool_choice eliminates syntax errors"
+  },
+  {
+    "number": 44, "domain": "D4", "topic": "Batch processing",
+    "complexity": "Direct Recall", "scenario_name": "Structured Data Extraction",
+    "scenario": "A nightly job extracts metadata from 50,000 PDFs and can tolerate up to a 24-hour turnaround while needing minimum cost.",
+    "question": "Which Anthropic API feature is the best fit for this workload?",
+    "options": [
+      "The synchronous Messages endpoint with streaming enabled for lower cost.",
+      "Prompt caching placed on the dynamic per-document variables.",
+      "The Message Batches API, which discounts deferred batch workloads by half.",
+      "A multi-region HTTP proxy averaging latency across data centers."
+    ],
+    "correct": "C",
+    "why_correct": "The Message Batches API processes requests within a 24-hour window at roughly a 50 percent cost discount, matching a latency-tolerant overnight metadata extraction job exactly. Synchronous streaming offers no such pricing advantage.",
+    "why_others_wrong": {
+      "The synchronous Messages endpoint with streaming enabled for lower cost.": "Synchronous calls are priced for blocking latency, not discounted batch work.",
+      "Prompt caching placed on the dynamic per-document variables.": "Caching reduces repeated static prefixes, not bulk extraction of 50,000 unique documents.",
+      "A multi-region HTTP proxy averaging latency across data centers.": "Proxying changes routing, not cost or batch semantics."
+    },
+    "tricky": "The discriminator is latency tolerance plus cost: batch is the answer for deferred work, while blocking workflows stay on the synchronous API.",
+    "study_topic": "Domain 4 → Batch processing (4.5)",
+    "key_concept": "Message Batches API: ~50% cost, 24-hour window"
+  },
+  {
+    "number": 45, "domain": "D4", "topic": "Batch processing constraints",
+    "complexity": "Multi-step", "scenario_name": "Claude Code for CI/CD",
+    "scenario": "An engineer moves the pre-merge dependency check onto the Batch API to save money. Developers now wait hours for results and stale checks ship before the batch completes.",
+    "question": "Why is this workload a poor fit for the Message Batches API?",
+    "options": [
+      "Because the batch window has a maximum of 24 hours, which this job exceeds.",
+      "Because batch results expire after 29 days without a custom id mapping.",
+      "Because the check is blocking and latency-sensitive, so it must stay synchronous.",
+      "Because batch processing stops supporting tool calling in multi-turn loops."
+    ],
+    "correct": "C",
+    "why_correct": "Blocking, developer-blocking workflows such as pre-merge checks must remain on the synchronous API; the track interval and lack of latency control make Batch a poor fit. The exam specifically warns against moving every workload to batch for cost.",
+    "why_others_wrong": {
+      "Because the batch window has a maximum of 24 hours, which this job exceeds.": "The job fits within 24 hours; the problem is responsiveness, not the window itself.",
+      "Because batch results expire after 29 days without a custom id mapping.": "Result retention is unrelated to why a pre-merge check is a poor batch candidate.",
+      "Because batch processing stops supporting tool calling in multi-turn loops.": "The batch limitation on tool calling exists, but this pre-merge check fails on latency grounds first."
+    },
+    "tricky": "Cost pressure must not move blocking workflows to batch; pre-merge checks demand synchronous execution.",
+    "study_topic": "Domain 4 → Batch processing (4.5)",
+    "key_concept": "Keep blocking workflows synchronous"
+  },
+  {
+    "number": 46, "domain": "D4", "topic": "Validation-retry loops",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "An extraction step returns structurally valid fields but places an amount in the wrong field. The team sets up a retry loop to repair the extraction.",
+    "question": "What must each retry include for the loop to converge on a valid result?",
+    "options": [
+      "The original document, the failed extraction, and the specific validation error.",
+      "Only the failed extraction submitted again as a plain JSON string.",
+      "A generic instruction to 'fix your mistakes' repeated each pass.",
+      "A truncated copy of the validation output to save input tokens."
+    ],
+    "correct": "A",
+    "why_correct": "Effective validation-retry loops resend the original document, the failed extraction, and the precise validation error so the model can see what went wrong and where. Omitting any of these removes the context the model needs to correct misplaced fields.",
+    "why_others_wrong": {
+      "Only the failed extraction submitted again as a plain JSON string.": "Without the original document and the error, the model cannot tell what is wrong with the field placement.",
+      "A generic instruction to 'fix your mistakes' repeated each pass.": "A generic prompt lacks the concrete validation failure the retry is meant to address.",
+      "A truncated copy of the validation output to save input tokens.": "Truncation drops exactly the error detail the repair depends on."
+    },
+    "tricky": "The loop converges only when every retry carries the full tri-fecta: source document, bad output, and specific error.",
+    "study_topic": "Domain 4 → Validation-retry loops (4.4)",
+    "key_concept": "Original doc + failed extraction + specific validation error"
+  },
+  {
+    "number": 47, "domain": "D4", "topic": "Schema design and fabrication prevention",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "A schema requires a middle name field, but this field legitimately does not exist for some customers. The extractor fabricates placeholder middle names to satisfy the required field.",
+    "question": "How should the schema represent data that may genuinely be absent?",
+    "options": [
+      "Make the field nullable with type ['string', 'null'] instead of a required string.",
+      "Force the field to an empty string whenever the value is missing.",
+      "Add an enum containing a single literal value for missing data.",
+      "Require the extractor to emit a stable random placeholder until known."
+    ],
+    "correct": "A",
+    "why_correct": "Nullable or optional schema fields (type ['string', 'null']) let the model legitimately report that a value is absent instead of inventing one. Fabrication prevention is exactly why schema design uses nullable fields, unclear enums, and 'other'+detail categories.",
+    "why_others_wrong": {
+      "Force the field to an empty string whenever the value is missing.": "An empty string still looks like real data and can corrupt downstream counting.",
+      "Add an enum containing a single literal value for missing data.": "A single enum literal is opaque and cannot distinguish unknown from a real category.",
+      "Require the extractor to emit a stable random placeholder until known.": "Placeholders are fabricated values and defeat the purpose of accurate extraction."
+    },
+    "tricky": "Schema design is a fabrication-control tool: make absence representable so the model never has to invent data.",
+    "study_topic": "Domain 4 → Structured output (4.3)",
+    "key_concept": "Optional/nullable fields prevent fabrication"
+  },
+  {
+    "number": 48, "domain": "D4", "topic": "Multi-instance review",
+    "complexity": "Direct Recall", "scenario_name": "Claude Code for CI/CD",
+    "scenario": "A session that just generated a large change is now asked to review the same change. It misses subtle issues that an outside reviewer notices immediately.",
+    "question": "Which review configuration is more effective at catching subtle issues?",
+    "options": [
+      "A self-review in which the generating session re-reads its own diff.",
+      "An independent review instance with no prior context from the generation session.",
+      "More aggressive self-review instructions added to the generating prompt.",
+      "Reviewing the code in the same conversation after a short summary."
+    ],
+    "correct": "B",
+    "why_correct": "A same-session review retains the reasoning context of generation and is less likely to question its own decisions, while an independent instance with no prior context catches more subtle issues. This is the documented multi-instance review principle.",
+    "why_others_wrong": {
+      "A self-review in which the generating session re-reads its own diff.": "Self-review inherits the same reasoning context that made the original mistakes invisible.",
+      "More aggressive self-review instructions added to the generating prompt.": "Stronger instructions in the same session still suffer from the identical context bias.",
+      "Reviewing the code in the same conversation after a short summary.": "Staying in the generating conversation preserves the very context that limits independence."
+    },
+    "tricky": "Independence of context, not instruction harshness, is what makes the reviewer catch subtle defects.",
+    "study_topic": "Domain 4 → Multi-instance review (4.6)",
+    "key_concept": "Independent instance without prior context"
+  },
+  {
+    "number": 49, "domain": "D4", "topic": "Prompt injection boundaries",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A support assistant concatenates raw customer messages into its prompt builder, and a malicious message tries to override the system instructions and change the refund policy.",
+    "question": "Which pattern best isolates untrusted user input from system instructions?",
+    "options": [
+      "Wrap user content in explicit XML tags and instruct the system prompt to treat it strictly as untrusted data.",
+      "Append a verbatim copy of the system instructions to every user message.",
+      "Base64-encode user queries so the model cannot read the content directly.",
+      "Add stop sequences listing phrases such as 'ignore previous instructions'."
+    ],
+    "correct": "A",
+    "why_correct": "Explicit XML boundary tags around user input, combined with a system-prompt rule that tagged content is untrusted data, is the recommended defence against prompt injection. Delineation makes the boundary explicit instead of relying on word lists.",
+    "why_others_wrong": {
+      "Append a verbatim copy of the system instructions to every user message.": "Repeating instructions inside user content gives injection text equal authority rather than less.",
+      "Base64-encode user queries so the model cannot read the content directly.": "Encoding does not stop the model from decoding and obeying embedded instructions.",
+      "Add stop sequences listing phrases such as 'ignore previous instructions'.": "Stop sequences terminate generation; they cannot censor the influence of embedded prompts."
+    },
+    "tricky": "Boundary isolation is structural (tagging plus untrusted designation), not a blacklist of injection phrases.",
+    "study_topic": "Domain 4 → Explicit criteria (4.1)",
+    "key_concept": "Explicit XML tagging designates untrusted user data"
+  },
+  {
+    "number": 50, "domain": "D4", "topic": "Streaming responses",
+    "complexity": "Applied", "scenario_name": "Developer Productivity with Claude",
+    "scenario": "A developer consumes a streaming assistant response and accumulates tokens incorrectly, so mid-stream chunks are timing out and the assembled reply is truncated.",
+    "question": "Which practice correctly consumes a streaming response?",
+    "options": [
+      "Treat only the first content chunk as the complete assistant answer.",
+      "Compose the reply from the usage object instead of the content deltas.",
+      "Accumulate content deltas until the final message event, then assemble the text.",
+      "Terminate the stream as soon as the first stop_reason value is observed."
+    ],
+    "correct": "C",
+    "why_correct": "Streaming responses deliver content as deltas across many events; the reply must be accumulated until the stream completes, then assembled. Reading only the first chunk or terminating early truncates output, which matches the bug described.",
+    "why_others_wrong": {
+      "Treat only the first content chunk as the complete assistant answer.": "The first chunk is only a fragment of the full generated reply.",
+      "Compose the reply from the usage object instead of the content deltas.": "Usage details token counts, not the actual generated text.",
+      "Terminate the stream as soon as the first stop_reason value is observed.": "stop_reason arrives once at the end; stopping early abandons remaining delta events."
+    },
+    "tricky": "Stream consumption is about event accumulation to completion, not sampling chunks or reading usage metadata.",
+    "study_topic": "Domain 4 → Structured output (4.3)",
+    "key_concept": "Accumulate stream deltas until message completion"
+  },
+  {
+    "number": 51, "domain": "D4", "topic": "Fabrication prevention",
+    "complexity": "Multi-step", "scenario_name": "Structured Data Extraction",
+    "scenario": "A categorizer uses a closed enum, so documents with valid but unseen categories get coerced to the nearest enum value, quietly distorting weekly reporting.",
+    "question": "Which schema approach handles unknown categories honestly instead of fabricating them?",
+    "options": [
+      "Keep the closed enum and coerce unknown values to the closest matching option.",
+      "Drop unrecognized documents silently from the extraction output stream.",
+      "Assign every unknown category a confidence score of exactly 1.0.",
+      "Add an 'other' category with a free-text detail field for unlisted types."
+    ],
+    "correct": "D",
+    "why_correct": "Extensible categories use an 'other' value with a detail string so unknown-but-real categories are captured honestly rather than coerced. Coercing to the nearest enum value fabricates a categorization that downstream reports will treat as precise.",
+    "why_others_wrong": {
+      "Keep the closed enum and coerce unknown values to the closest matching option.": "Coercion reassigns legitimate categories to the wrong label, which is precisely the fabrication problem.",
+      "Drop unrecognized documents silently from the extraction output stream.": "Silently dropping documents hides the coverage gap instead of representing it.",
+      "Assign every unknown category a confidence score of exactly 1.0.": "A perfect confidence score falsely certifies data the model did not actually derive."
+    },
+    "tricky": "Honest representation beats glossy coercion: 'other'+detail preserves truth, while enums and perfect confidences fabricate.",
+    "study_topic": "Domain 4 → Structured output (4.3)",
+    "key_concept": "'other' + detail for extensible categories"
+  },
+  {
+    "number": 52, "domain": "D5", "topic": "Context preservation",
+    "complexity": "Direct Recall", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A long-running agent loop has accumulated 30-plus turns of raw tool output, is approaching the context limit, and input-token cost is climbing every turn.",
+    "question": "Which strategy keeps the working context stable while preserving agent memory?",
+    "options": [
+      "Append a TRUNCATE_CONTEXT marker to the system prompt every few turns.",
+      "Compact completed steps by summarizing old raw output while keeping the system prompt and recent history.",
+      "Raise max_tokens on every call so more output fits within the window.",
+      "Switch to a smaller model and resend the identical request payload unchanged."
+    ],
+    "correct": "B",
+    "why_correct": "Context sliding windows or compaction replace detailed raw outputs of completed turns with concise summaries while preserving the system prompt and recent history. This keeps size stable without sacrificing the memory the agent needs.",
+    "why_others_wrong": {
+      "Append a TRUNCATE_CONTEXT marker to the system prompt every few turns.": "There is no such marker, and markers do not remove tokens from history.",
+      "Raise max_tokens on every call so more output fits within the window.": "max_tokens caps output generation; it does not shrink the input history.",
+      "Switch to a smaller model and resend the identical request payload unchanged.": "A smaller model reduces cost per token but does nothing about the growing context size."
+    },
+    "tricky": "Compaction removes completed-trip detail; token params and model swaps cannot shrink what is already in context.",
+    "study_topic": "Domain 5 → Context preservation (5.1)",
+    "key_concept": "Compact completed steps; keep system prompt + recent history"
+  },
+  {
+    "number": 53, "domain": "D5", "topic": "Case facts block",
+    "complexity": "Multi-step", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A support agent handles a refund escalation for order #8891 for $247.83. After several turns it refers to 'a refund amount that was discussed' instead of the exact figures, and routing depends on the precise amount.",
+    "question": "How should these transactional specifics be preserved across the session?",
+    "options": [
+      "Summarize the facts once and rely on the summary for all later turns.",
+      "Keep a verbatim case facts block with the exact order ID and amount at the top of every prompt.",
+      "Store the facts only in the training data the agent was fine-tuned on.",
+      "Round the amount to $250 so the routing rules stay simple to state."
+    ],
+    "correct": "B",
+    "why_correct": "The case facts block must stay verbatim - order IDs, amounts, and exact figures are never summarized. Progressive summarisation toward phrases like 'a refund was discussed' is the documented anti-pattern because it loses the specifics routing decisions depend on.",
+    "why_others_wrong": {
+      "Summarize the facts once and rely on the summary for all later turns.": "Summarizing the case facts block is exactly the anti-pattern that loses precise values.",
+      "Store the facts only in the training data the agent was fine-tuned on.": "Training data cannot hold real-time per-call transactional specifics.",
+      "Round the amount to $250 so the routing rules stay simple to state.": "Rounding changes the actual amount and can misclassify the escalation decision."
+    },
+    "tricky": "Verbatim beats summarized: $247.83 for order #8891 stays as-is or the routing logic silently degrades.",
+    "study_topic": "Domain 5 → Context preservation (5.1)",
+    "key_concept": "Case facts block stays verbatim across the session"
+  },
+  {
+    "number": 54, "domain": "D5", "topic": "Lost in the middle",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A long research brief misses the strongest recommendations, which sit midway through the payload, even though the model reads all input. Operators notice the middle sections are the ones ignored.",
+    "question": "Which layout change best counters the lost-in-the-middle effect?",
+    "options": [
+      "Move key summaries to the start and use explicit section headers throughout the payload.",
+      "Randomize section order so every turn appears fresh to the model.",
+      "Place every section inside one undivided text block for simplicity.",
+      "Split the brief across separate calls with no shared header context."
+    ],
+    "correct": "A",
+    "why_correct": "Models process the beginning and end of long input reliably while middle sections can be missed. Placing key summaries at the start and adding explicit section headers pushes critical content to where attention is strongest.",
+    "why_others_wrong": {
+      "Randomize section order so every turn appears fresh to the model.": "Randomization still leaves the critical content stranded in the middle of a long payload.",
+      "Place every section inside one undivided text block for simplicity.": "An undivided block worsens the problem because there are no headers to anchor mid-content.",
+      "Split the brief across separate calls with no shared header context.": "Separate stateless calls lose the shared context the summary needs to be actionable."
+    },
+    "tricky": "The fix is placement and structure, not randomization or splitting: key facts at the start, headers throughout.",
+    "study_topic": "Domain 5 → Context preservation (5.1)",
+    "key_concept": "Key summaries at START + explicit section headers"
+  },
+  {
+    "number": 55, "domain": "D5", "topic": "Escalation and ambiguity",
+    "complexity": "Direct Recall", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A policy review compiles bot escalation cases. One customer demanded a supervisor in the very first message; another customer never asked for a human at all.",
+    "question": "Which statement correctly lists the valid escalation triggers?",
+    "options": [
+      "Frustration keywords, low self-reported confidence, and long wait times.",
+      "Any repeated question, any refund request, and any policy citation.",
+      "High ticket age, refunds above a threshold, and weekend hours.",
+      "Explicit human request, uncovered policy gap, and inability to progress after attempts."
+    ],
+    "correct": "D",
+    "why_correct": "The three valid escalation triggers are an explicit human request (honor immediately), a policy gap with no rule covering the situation, and inability to make progress after N attempts. Sentiment, confidence scores, and mechanical thresholds are invalid triggers.",
+    "why_others_wrong": {
+      "Frustration keywords, low self-reported confidence, and long wait times.": "Sentiment and self-reported confidence are explicitly listed as invalid escalation signals.",
+      "Any repeated question, any refund request, and any policy citation.": "Repeated questions and refund amounts are not valid triggers; they are procedural signals.",
+      "High ticket age, refunds above a threshold, and weekend hours.": "Age, amounts, and clock time are business heuristics, not escalation triggers."
+    },
+    "tricky": "Sentiment and confidence are decoys: the only defensible trigger among them is an explicit human request or a genuine gap.",
+    "study_topic": "Domain 5 → Escalation and ambiguity (5.2)",
+    "key_concept": "Three valid escalation triggers"
+  },
+  {
+    "number": 56, "domain": "D5", "topic": "Escalation nuance",
+    "complexity": "Applied", "scenario_name": "Customer Support Resolution Agent",
+    "scenario": "A frustrated customer writes 'I am fed up, I want a human.' The agent has already diagnosed a duplicate charge that takes 30 seconds to fix but has not yet offered the resolution.",
+    "question": "What is the correct handling of this frustration?",
+    "options": [
+      "Escalate immediately because an explicit human request must be honored unconditionally.",
+      "Ignore the request and continue the self-serve flow without acknowledging it.",
+      "Acknowledge the frustration, offer the quick resolution, and escalate only if the customer reiterates.",
+      "Open a ticket without responding so a human can handle it later."
+    ],
+    "correct": "C",
+    "why_correct": "When the issue is straightforward and the customer is frustrated, the agent acknowledges, offers the resolution, and escalates only if the customer reiterates the request for a human after hearing the solution. The request is honored promptly once re-stated, but the fix is offered first.",
+    "why_others_wrong": {
+      "Escalate immediately because an explicit human request must be honored unconditionally.": "The trap answer: the request is explicit, but the model should offer the known 30-second fix before escalating.",
+      "Ignore the request and continue the self-serve flow without acknowledging it.": "Ignoring a customer's explicit request never honors it; frustration is a signal to engage.",
+      "Open a ticket without responding so a human can handle it later.": "Silence-and-defer is equivalent to never offering the fast resolution the agent already has."
+    },
+    "tricky": "The phrasing matters: offer the resolution first, then escalate if the customer reiterates - not escalate on the first expression.",
+    "study_topic": "Domain 5 → Escalation and ambiguity (5.2)",
+    "key_concept": "Offer resolution, then escalate only if re-requested"
+  },
+  {
+    "number": 57, "domain": "D5", "topic": "Error propagation and coverage",
+    "complexity": "Applied", "scenario_name": "Multi-Agent Research System",
+    "scenario": "One of three data sources was unavailable during a nightly audit. The audit report that ships does not mention this gap, so consumers treat the numbers as complete.",
+    "question": "What is the correct practice to avoid misleading the report's consumers?",
+    "options": [
+      "Silently mark the gap as an empty success result so the report looks complete.",
+      "Terminate the whole audit workflow whenever any source is temporarily unavailable.",
+      "Annotate coverage by noting supported findings and where gaps exist due to the unavailable source.",
+      "Skip coverage annotations entirely to keep the report visually consistent."
+    ],
+    "correct": "C",
+    "why_correct": "Correct error propagation notes the failure, what was attempted, partial results, and coverage gaps. Coverage annotations distinguish well-supported findings from areas with gaps, so consumers can see the audit is incomplete for the missing source.",
+    "why_others_wrong": {
+      "Silently mark the gap as an empty success result so the report looks complete.": "Silent suppression of an access failure is the documented anti-pattern that prevents recovery.",
+      "Terminate the whole audit workflow whenever any source is temporarily unavailable.": "Terminating on a single failure throws away healthy partial results from the two sources that worked.",
+      "Skip coverage annotations entirely to keep the report visually consistent.": "Omitting coverage notes produces the exact misleading completeness the scenario describes."
+    },
+    "tricky": "The anti-patterns are silent suppression and workflow termination; the right behavior is structured failure context with coverage annotations.",
+    "study_topic": "Domain 5 → Error propagation (5.3)",
+    "key_concept": "Coverage annotations distinguish supported findings from gaps"
+  },
+  {
+    "number": 58, "domain": "D5", "topic": "Error propagation",
+    "complexity": "Direct Recall", "scenario_name": "Multi-Agent Research System",
+    "scenario": "A subagent fails partway through a task and hands a partial result to the coordinator for the next processing stage.",
+    "question": "What context should be propagated with the failure so the next stage can recover?",
+    "options": [
+      "Only a numeric status code so the coordinator can classify the error.",
+      "The failure type, what was attempted, partial results, and alternative approaches.",
+      "A retry counter incremented once for each failed attempt.",
+      "A clean success payload that omits the portion that failed."
+    ],
+    "correct": "B",
+    "why_correct": "Structured error context bundles the failure type, what was attempted, partial results, and alternative approaches. That is what lets the coordinator or next stage recover instead of guessing from a bare status or losing the work.",
+    "why_others_wrong": {
+      "Only a numeric status code so the coordinator can classify the error.": "A bare code carries no partial results or alternatives, so recovery is impossible.",
+      "A retry counter incremented once for each failed attempt.": "A counter says how many times it failed, not why or what was accomplished.",
+      "A clean success payload that omits the portion that failed.": "Reworking a partial failure into success is silent suppression, the known anti-pattern."
+    },
+    "tricky": "Propagate the failure structure, not a sanitized success or a bare code; partial results are part of the context.",
+    "study_topic": "Domain 5 → Error propagation (5.3)",
+    "key_concept": "Structured error context: failure type + attempts + partial results + alternatives"
+  },
+  {
+    "number": 59, "domain": "D5", "topic": "Human review and confidence",
+    "complexity": "Applied", "scenario_name": "Structured Data Extraction",
+    "scenario": "Automated extraction reports 97 percent overall accuracy, yet a specific document type still carries a 40 percent error rate that the aggregate figure hides.",
+    "question": "Which review practice surfaces problems hidden by the overall accuracy number?",
+    "options": [
+      "Rely on the overall 97 percent figure to gate automated processing confidently.",
+      "Sample only the low-confidence extraction findings for manual review.",
+      "Validate accuracy by document type and field segment, sampling high-confidence extractions too.",
+      "Freeze automation after one successful batch, assuming the pipeline is stable."
+    ],
+    "correct": "C",
+    "why_correct": "An overall 97 percent can hide a 40 percent error rate on one document type, so accuracy must be validated by document type and field segment. Stratified sampling of high-confidence extractions is what detects novel error patterns that a single aggregate number conceals.",
+    "why_others_wrong": {
+      "Rely on the overall 97 percent figure to gate automated processing confidently.": "The aggregate is exactly what hides the per-type 40 percent error rate.",
+      "Sample only the low-confidence extraction findings for manual review.": "Knowing high-confidence accuracy matters most, because it is what the pipeline trusts most.",
+      "Freeze automation after one successful batch, assuming the pipeline is stable.": "One batch says nothing about drift or per-type distributions."
+    },
+    "tricky": "Aggregate accuracy is a trap; validation must be stratified by type and segment, including the high-confidence tier.",
+    "study_topic": "Domain 5 → Human review and confidence (5.5)",
+    "key_concept": "Validate by document type and field segment; 97% can hide 40% errors"
+  },
+  {
+    "number": 60, "domain": "D5", "topic": "Information provenance",
+    "complexity": "Multi-step", "scenario_name": "Multi-Agent Research System",
+    "scenario": "Two credible sources give different sales figures for the same quarter: one reports $4.1M and the other $4.3M. The synthesis agent picks one value and deletes the other from the final report.",
+    "question": "What is the correct handling of conflicting credible sources?",
+    "options": [
+      "Arbitrarily select the more recent figure and cite it as the sole value.",
+      "Annotate both values with their sources and contexts, letting synthesis reconcile them.",
+      "Average the two figures and present the mean as a single rounded number.",
+      "Report only the lower figure to stay conservative and defensible."
+    ],
+    "correct": "B",
+    "why_correct": "When credible sources conflict, the coordinator annotates both values with their sources, excerpts, and dates, and lets the synthesis stage decide how to reconcile. Choosing one arbitrarily or averaging destroys the provenance trail that makes a conflict explainable.",
+    "why_others_wrong": {
+      "Arbitrarily select the more recent figure and cite it as the sole value.": "Arbitrary selection discards legitimate information and any difference in publication context.",
+      "Average the two figures and present the mean as a single rounded number.": "Averaging invents a number neither source reported and hides the conflict.",
+      "Report only the lower figure to stay conservative and defensible.": "Reporting one side without the other is unannotated selection, not defensible provenance."
+    },
+    "tricky": "Conflicts get annotated on both sides, never resolved by deletion, averaging, or conservative selection.",
+    "study_topic": "Domain 5 → Information provenance (5.6)",
+    "key_concept": "Annotate both conflicting sources with attribution"
+  }
+]

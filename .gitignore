@@ -1,0 +1,19 @@
+# Environment & secrets
+.env
+.env.*
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Build artifacts
+build/
+dist/
+
+# Database files (user data & backups)
+quiz_responses.db
+*.db.bak.*
+
+# Generated previews
+_generated_batch_preview_*.json
