@@ -1,2 +1,2 @@
-# Claude-Exam-Assistant
-AI-powered repository for exam preparation, coding practice, prompt engineering, debugging assistance, and learning resources.
+# ClaudePrep
+AI-powered Claude certification exam practice platform using Portkey. Generate mock exams, practice questions, explanations, and personalized feedback using your own Portkey credentials.
