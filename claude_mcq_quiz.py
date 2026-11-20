@@ -23,6 +23,7 @@ import streamlit as st
 from constants import (
     BRAND_COLORS,
     DOMAINS,
+    DOMAIN_INFO,
     DOMAIN_NAMES,
     DOMAIN_SHORT_NAMES,
     DOMAIN_COLORS,
@@ -41,7 +42,7 @@ from constants import (
     EXPERTISE_FOLLOWUP_COUNT,
     get_logger,
 )
-from config import is_api_configured, show_api_key_setup, render_api_status
+from config import get_api_key, is_api_configured, show_api_key_setup, render_api_status
 from database import (
     init_database,
     clear_all_data,
@@ -77,6 +78,7 @@ from ui_components import (
     render_feedback_panel,
     extract_scenario,
 )
+from rapidfire_engine import render_rapidfire_tab
 
 logger = get_logger("main")
 
@@ -361,12 +363,120 @@ if not st.session_state.exam_mode:
             )
 
 # ── Navigation Tabs ────────────────────────────────────────────────────────
-tab1, tab2, tab3, tab4 = st.tabs(["Quiz", "History", "Skill Analysis", "Scores"])
+tab1, tab_rapid, tab2, tab3, tab4 = st.tabs(["Quiz", "Claude Mode", "History", "Skill Analysis", "Scores"])
 
 # ── Sidebar Stats ──────────────────────────────────────────────────────────
 # Hide sidebar stats during the mock exam for a clean, full-screen VUE-style UI
 if not st.session_state.exam_mode:
     render_sidebar_stats(st.session_state.domain_scores)
+
+# Generate Question Panel (collapsible in sidebar)
+if st.session_state.get("show_generate_panel", False):
+    st.sidebar.markdown("### ⚗ Generate Question")
+    st.sidebar.markdown("*Click to have Claude create a new exam question*")
+    
+    # Domain selection
+    target_domain = st.sidebar.selectbox(
+        "Select Domain",
+        options=DOMAINS,
+        format_func=lambda d: DOMAIN_NAMES.get(d, d),
+        index=DOMAINS.index(st.session_state.get("generate_domain", "D1")),
+        key="generate_domain_selector",
+    )
+    
+    # Topic/concept selection from DOMAIN_INFO
+    domain_info = DOMAIN_INFO.get(target_domain, DOMAIN_INFO["D1"])
+    concept_options = ["-- Select a concept --"] + domain_info.get("concepts", [])
+    selected_concept = st.sidebar.selectbox(
+        "Select Topic/Concept",
+        options=concept_options,
+        index=concept_options.index(st.session_state.get("generate_concept", "-- Select a concept --")),
+        key="generate_concept_selector",
+    )
+    
+    st.sidebar.markdown("---")
+    
+    col_gen1, col_gen2 = st.sidebar.columns(2)
+    with col_gen1:
+        if st.button("Generate Question", use_container_width=True, type="primary"):
+            if not is_api_configured():
+                st.sidebar.error("Please configure API key first")
+            elif selected_concept == "-- Select a concept --":
+                st.sidebar.error("Please select a topic/concept")
+            else:
+                with st.sidebar.spinner(f"Generating question for {target_domain}..."): 
+                    try:
+                        from ai_service import _get_client, get_model, API_MAX_TOKENS
+                        
+                        api_key = get_api_key()
+                        client = _get_client(api_key)
+                        model = get_model()
+                        
+                        # Build prompt based on selected concept
+                        concepts = ", ".join(domain_info.get("concepts", [])[:3])
+                        scenarios = domain_info.get("scenarios", ["production scenario"])[0]
+                        
+                        user_prompt = f"""Generate a Claude Certification exam question for Domain {target_domain}: {domain_info.get('title', 'Unknown')}.
+Focus on: {concepts}
+Use scenario context: {scenarios}
+Generate ONE question with 4 options (A, B, C, D) about: {selected_concept}
+Format as JSON with: question, options (4 texts), correct_answer (exact option text), explanation, domain="{target_domain}", why_others_wrong={{"option2": "specific flaw", "option3": "specific flaw", "option4": "specific flaw"}}
+"""
+                        
+                        response = client.messages.create(
+                            model=model,
+                            max_tokens=API_MAX_TOKENS,
+                            messages=[{"role": "user", "content": user_prompt}],
+                        )
+                        
+                        assistant_message = response.content[0].text
+                        json_str = assistant_message.strip()
+                        
+                        # Extract JSON from response
+                        if "```json" in json_str:
+                            json_str = json_str.split("```json")[1].split("```")[0].strip()
+                        elif "```" in json_str:
+                            json_str = json_str.split("```")[1].split("```")[0].strip()
+                        
+                        if not json_str.startswith("{"):
+                            match = re.search(r"\{[\s\S]*\}", json_str)
+                            if match:
+                                json_str = match.group(0)
+                        
+                        import json
+                        question_data = json.loads(json_str)
+                        
+                        # Ensure required fields
+                        question_data.setdefault("explanation", "No explanation provided.")
+                        question_data.setdefault("why_others_wrong", {})
+                        question_data.setdefault("id", hash(str(datetime.now())) % 1000000)
+                        question_data.setdefault("question", question_data.get("question", "Generated question"))
+                        question_data.setdefault("options", question_data.get("options", [""] * 4))
+                        question_data.setdefault("correct_answer", question_data.get("correct_answer", "Option A"))
+                        question_data.setdefault("domain", target_domain)
+                        question_data.setdefault("is_multi", False)
+                        question_data.setdefault("difficulty", "Direct Recall")
+                        
+                        # Store in session state as current question
+                        st.session_state.current_question = question_data
+                        st.session_state.current_domain = target_domain
+                        st.session_state.quiz_mode = st.session_state.get("quiz_mode", "practice")
+                        st.session_state.quiz_count = st.session_state.get("quiz_count", 0) + 1
+                        st.session_state.show_generate_panel = False
+                        
+                        st.sidebar.success("Question generated successfully!")
+                        st.rerun()
+                        
+                    except json.JSONDecodeError as e:
+                        st.sidebar.error(f"Invalid response from AI: {str(e)[:100]}")
+                    except Exception as e:
+                        st.sidebar.error(f"Generation failed: {str(e)[:100]}")
+    
+    with col_gen2:
+        if st.button("Cancel", use_container_width=True):
+            st.session_state.show_generate_panel = False
+            st.rerun()
+
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -447,7 +557,8 @@ with tab1:
                 st.session_state.quiz_timeout_popup = False
                 st.rerun()
 
-        # Take Test card (timed 60-question exam)
+
+# Take Test card (timed 60-question exam)
         with col3:
             st.markdown(
                 _level_card_html(
@@ -936,6 +1047,13 @@ with tab1:
                 st.session_state.user_reasoning = ""
                 get_next_question()
                 st.rerun()
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# RAPIDFIRE TAB
+# ═══════════════════════════════════════════════════════════════════════════
+with tab_rapid:
+    render_rapidfire_tab()
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -1,0 +1,5 @@
+with open(r'c:\Box\Lab Zero\Claude Exam Assist\Claude-Exam-Assistant - Copy\claude_mcq_quiz.py', 'rb') as f:
+    content = f.read()
+lines = content.split(b'\n')
+for i, line in enumerate(lines[494:497], start=495):
+    print(f'Line {i}: {line}')

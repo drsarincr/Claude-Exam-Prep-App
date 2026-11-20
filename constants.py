@@ -146,7 +146,7 @@ API_MAX_TOKENS = 350
 API_DELAY_SECONDS = 0.1
 
 # Default Portkey API key prefilled in the UI (visible on first open)
-DEFAULT_PORTKEY_API_KEY = "xXxPL4C3H0LD3R_N0T_A_R34L_K3Y"
+DEFAULT_PORTKEY_API_KEY = "sdadas9814828422384"
 
 # ── Difficulty Levels ──────────────────────────────────────────────────────
 DIFFICULTY_STARTED = "started"

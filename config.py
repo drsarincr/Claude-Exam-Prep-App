@@ -89,8 +89,9 @@ def show_api_key_setup():
     api_key = st.text_input(
         "PORTKEY_API_KEY",
         value=DEFAULT_PORTKEY_API_KEY,
+        type="password",
         placeholder="Enter your Portkey API key",
-        help="Default key is prefilled. Stored only in this browser session, never saved to disk.",
+        help="Default key is prefilled and masked as a password for security.",
     )
 
     model = st.text_input(

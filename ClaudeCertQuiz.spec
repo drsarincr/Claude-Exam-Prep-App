@@ -37,6 +37,7 @@ app_py = [
     "path_utils.py",
     "question_source.py",
     "quiz_engine.py",
+    "rapidfire_engine.py",
     "ui_components.py",
 ]
 for name in app_py:
